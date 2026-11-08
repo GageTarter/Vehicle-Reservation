@@ -4,6 +4,7 @@ import Login from "./views/Login.vue";
 import Account from "./views/Account.vue";
 import AreaInstructions from "./views/AreaInstructions.vue";
 import NotificationHistory from "./views/NotificationHistory.vue";
+import CheckoutReturn from "./views/CheckoutReturn.vue";
 import Utils from "./config/utils.js";
 
 const router = createRouter({
@@ -33,6 +34,11 @@ const router = createRouter({
       path: "/notification-history",
       name: "notificationHistory",
       component: NotificationHistory,
+    },
+    {
+      path: "/checkout-return",
+      name: "checkoutReturn",
+      component: CheckoutReturn,
     },
     {
       path: "/:pathMatch(.*)*",

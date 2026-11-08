@@ -1,6 +1,6 @@
 # API Reference
 
-**Status:** Local mix of Feature 1–2 auth/account plus Feature 16 notifications.
+**Status:** Local mix of Features 1–2, 12, and 16.
 
 Authenticated routes use `Authorization: Bearer <token>`.
 
@@ -16,6 +16,15 @@ Authenticated routes use `Authorization: Bearer <token>`.
 | `GET` | `/api/health` | No | Process health check |
 
 New Google accounts are created with role `user`. Admin accounts come from `npm run seed:admin`.
+
+## Checkout (`/vehicleapi`)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `GET` | `/vehicleapi/reservations/:id/checkout-return` | View checkout and return information |
+| `POST` | `/vehicleapi/reservations/:id/checkout` | Record vehicle checkout |
+| `POST` | `/vehicleapi/reservations/:id/return` | Mark a checked-out vehicle as returned |
+| `GET` | `/vehicleapi/reservations/checkout-status` | List reservations and checkout/return statuses |
 
 ## Notifications (`/vehicleapi`)
 
@@ -34,5 +43,5 @@ The API process runs the day-before job once an hour. SMTP is not wired; tests i
 - Flat JSON responses (no `{ success, data }` envelope).
 - Errors: `{ "message": "..." }`.
 - Authenticated routes: `Authorization: Bearer <token>`.
-- `400` missing instruction fields, `401` unauthenticated, `403` outside area or wrong role, `404` area/reservation not found.
+- `400` missing instruction fields, `401` unauthenticated, `403` outside area or wrong role, `404` area/reservation not found, `409` invalid checkout/return transition.
 - `requireAdmin` rejects a non-admin with `403` and `{ "message": "Forbidden! Admin access required." }`.

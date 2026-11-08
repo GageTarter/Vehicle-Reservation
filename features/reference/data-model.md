@@ -1,6 +1,6 @@
 # Data Model Reference
 
-**Status:** Feature 1 `users`/`sessions`, plus Feature 16 notification tables.
+**Status:** Feature 1 `users`/`sessions`, Feature 12 checkout columns, Feature 16 notification tables.
 
 ## Tables
 
@@ -13,20 +13,39 @@
 | `fName` | STRING | Required; may be `""` |
 | `lName` | STRING | Required; may be `""` |
 | `email` | STRING | Unique; required at Google sign-in |
-| `role` | STRING(32) | `user` / `admin` from Features 1–2; Feature 16 also uses `requestor`, `area_admin`, `system_admin` |
+| `role` | STRING(32) | `user` / `admin` from Features 1–2; kit roles include `requestor`, `area_admin`, `system_admin` |
 | `area_id` | INTEGER | Optional; used by area admins |
-
-No password column.
 
 ### `sessions`
 
 | Field | Type | Rules |
 |-------|------|-------|
 | `id` | INTEGER PK | Auto-increment |
-| `token` | STRING(512) | Required; JWT stored server-side |
+| `token` | STRING(512) | Required |
 | `email` | STRING | Required |
 | `expirationDate` | DATE | Required; 24 hours after creation |
 | `userId` | INTEGER FK | Required, references `users.id` |
+
+### `vehicles`
+
+| Field | Type | Rules |
+|-------|------|-------|
+| `id` | INTEGER PK | Auto-increment |
+| `name` | STRING | Required |
+| `area_id` | INTEGER | Required |
+
+### `reservations`
+
+| Field | Type | Rules |
+|-------|------|-------|
+| `id` | INTEGER PK | Exposed as `reservation_id` |
+| `requester_id` | INTEGER | Required |
+| `vehicle_id` | INTEGER | Nullable until assigned |
+| `status` | VARCHAR | Includes `Assigned`, `Checked Out`, `Returned` |
+| `start_datetime` / `end_datetime` | DATETIME | Nullable |
+| `destination` | VARCHAR | Optional |
+| `checkout_datetime` | DATETIME | Nullable; set on checkout |
+| `return_datetime` | DATETIME | Nullable; set on return |
 
 ### `area_instructions`
 

@@ -1,6 +1,6 @@
 # Behavior & Rules Reference
 
-**Living snapshot** of product rules currently in force on this local Feature 1 + 2 + 16 mix.
+**Living snapshot** of product rules currently in force on this local Features 1 + 2 + 12 + 16 mix.
 
 | Rule | Enforcement | Provenance |
 |------|-------------|------------|
@@ -9,8 +9,10 @@
 | Session lasts 24 hours | JWT + `sessions.expirationDate` | Feature 1 |
 | Anonymous visitors cannot open protected screens | `router.beforeEach` | Feature 1 |
 | Account self-service | `GET/PUT/DELETE /vehicles/me` | Feature 2 |
+| Requestor checkout | Own assigned reservation only; requires a vehicle | Feature 12 |
+| Duplicate checkout/return | `409`; original timestamps kept | Feature 12 |
+| Return | Area admin (own area) or system admin; requestors get `403` | Feature 12 |
 | Status-change email | Sent to the requestor only when reservation status actually changes | US-16.1 |
-| Unchanged status | No status-change email | US-16.1 |
 | Day-before instructions | Sent when the job runs on the calendar day before `start_datetime` | US-16.2 |
 | Cancelled reservations | No day-before email | FR 9 |
 | Duplicate day-before | Existing `Pickup and Return Instructions` row blocks a second send | FR 15 |

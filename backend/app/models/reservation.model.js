@@ -8,16 +8,21 @@ export default (sequelize, Sequelize) => {
         autoIncrement: true,
         field: "id",
       },
-      user_id: {
+      requester_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
-        field: "requester_id",
       },
       vehicle_id: { type: Sequelize.INTEGER, allowNull: true },
-      status: { type: Sequelize.STRING(32), allowNull: false },
-      start_datetime: { type: Sequelize.DATE, allowNull: false },
-      end_datetime: { type: Sequelize.DATE, allowNull: false },
+      status: {
+        type: Sequelize.STRING(32),
+        allowNull: false,
+        defaultValue: "Requested",
+      },
+      start_datetime: { type: Sequelize.DATE, allowNull: true },
+      end_datetime: { type: Sequelize.DATE, allowNull: true },
       destination: { type: Sequelize.STRING, allowNull: true },
+      checkout_datetime: { type: Sequelize.DATE, allowNull: true },
+      return_datetime: { type: Sequelize.DATE, allowNull: true },
     },
     { tableName: "reservations", timestamps: false }
   );

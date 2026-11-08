@@ -73,12 +73,14 @@ export async function createVehicle(overrides = {}) {
 }
 
 export async function createReservation(overrides = {}) {
+  const { user_id, ...rest } = overrides;
   return db.reservation.create({
     status: "Assigned",
     start_datetime: new Date("2026-11-08T15:00:00.000Z"),
     end_datetime: new Date("2026-11-08T18:00:00.000Z"),
     destination: "Athletics event",
-    ...overrides,
+    requester_id: user_id,
+    ...rest,
   });
 }
 
