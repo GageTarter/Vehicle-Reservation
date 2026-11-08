@@ -7,6 +7,7 @@ import vehicleModel from "./vehicle.model.js";
 import reservationModel from "./reservation.model.js";
 import areaInstructionModel from "./areaInstruction.model.js";
 import emailNotificationModel from "./emailNotification.model.js";
+import vehicleIssueModel from "./vehicleIssue.model.js";
 
 const db = {};
 db.Sequelize = Sequelize;
@@ -19,6 +20,7 @@ db.vehicle = vehicleModel(sequelize, Sequelize);
 db.reservation = reservationModel(sequelize, Sequelize);
 db.areaInstruction = areaInstructionModel(sequelize, Sequelize);
 db.emailNotification = emailNotificationModel(sequelize, Sequelize);
+db.vehicleIssue = vehicleIssueModel(sequelize, Sequelize);
 
 const assoc = { constraints: false };
 
@@ -49,5 +51,14 @@ db.reservation.belongsTo(db.vehicle, { foreignKey: "vehicle_id", ...assoc });
 
 db.reservation.hasMany(db.emailNotification, { foreignKey: "reservation_id", ...assoc });
 db.emailNotification.belongsTo(db.reservation, { foreignKey: "reservation_id", ...assoc });
+
+db.vehicle.hasMany(db.vehicleIssue, { foreignKey: "vehicle_id", ...assoc });
+db.vehicleIssue.belongsTo(db.vehicle, { foreignKey: "vehicle_id", ...assoc });
+
+db.reservation.hasMany(db.vehicleIssue, { foreignKey: "reservation_id", ...assoc });
+db.vehicleIssue.belongsTo(db.reservation, { foreignKey: "reservation_id", ...assoc });
+
+db.user.hasMany(db.vehicleIssue, { foreignKey: "reported_by", ...assoc });
+db.vehicleIssue.belongsTo(db.user, { foreignKey: "reported_by", ...assoc });
 
 export default db;
