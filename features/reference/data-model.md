@@ -1,12 +1,32 @@
 # Data Model Reference
 
-**Status:** Feature 16 stand-in schema on this branch (replace with Feature 1 / Area / Reservation models when those land).
+**Status:** Feature 1 `users`/`sessions`, plus Feature 16 notification tables.
 
 ## Tables
 
-### `users`, `sessions`, `areas`, `vehicles`, `reservations`
+### `users`
 
-Stand-in tables so notification tests can run without Features 1–6 merged to `dev`. The `reservations` table in the shared local DB uses `id` (exposed as `reservation_id`) and `requester_id` (exposed as `user_id`).
+| Field | Type | Rules |
+|-------|------|-------|
+| `id` | INTEGER PK | Auto-increment |
+| `googleId` | STRING | Required, unique; Google `sub` |
+| `fName` | STRING | Required; may be `""` |
+| `lName` | STRING | Required; may be `""` |
+| `email` | STRING | Unique; required at Google sign-in |
+| `role` | STRING(32) | `user` / `admin` from Features 1–2; Feature 16 also uses `requestor`, `area_admin`, `system_admin` |
+| `area_id` | INTEGER | Optional; used by area admins |
+
+No password column.
+
+### `sessions`
+
+| Field | Type | Rules |
+|-------|------|-------|
+| `id` | INTEGER PK | Auto-increment |
+| `token` | STRING(512) | Required; JWT stored server-side |
+| `email` | STRING | Required |
+| `expirationDate` | DATE | Required; 24 hours after creation |
+| `userId` | INTEGER FK | Required, references `users.id` |
 
 ### `area_instructions`
 
@@ -30,6 +50,7 @@ Stand-in tables so notification tests can run without Features 1–6 merged to `
 
 ## Associations
 
-- One area has one instruction record.
-- One reservation has many email notifications.
-- Day-before emails use the assigned vehicle's `area_id` to load instructions.
+- `User hasMany Session` on `userId`
+- One area has one instruction record
+- One reservation has many email notifications
+- Day-before emails use the assigned vehicle's `area_id` to load instructions
