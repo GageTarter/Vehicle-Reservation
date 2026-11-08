@@ -5,6 +5,7 @@ import accountRoutes from "./app/routes/account.routes.js";
 import checkoutRoutes from "./app/routes/checkout.routes.js";
 import issueRoutes from "./app/routes/issue.routes.js";
 import maintenanceRoutes from "./app/routes/maintenance.routes.js";
+import mileageServiceRoutes from "./app/routes/mileageService.routes.js";
 import express from "express";
 import cors from "cors";
 import morgan from "morgan";
@@ -85,6 +86,7 @@ app.use("/vehicles", accountRoutes);
 app.use("/vehicleapi", checkoutRoutes);
 app.use("/vehicleapi", issueRoutes);
 app.use("/vehicleapi", maintenanceRoutes);
+app.use("/vehicleapi", mileageServiceRoutes);
 app.use("/api", routes);
 app.use("/vehicleapi", notificationRoutes);
 

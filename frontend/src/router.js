@@ -7,6 +7,7 @@ import NotificationHistory from "./views/NotificationHistory.vue";
 import CheckoutReturn from "./views/CheckoutReturn.vue";
 import VehicleIssueReporting from "./views/VehicleIssueReporting.vue";
 import VehicleMaintenance from "./views/VehicleMaintenance.vue";
+import VehicleMileageService from "./views/VehicleMileageService.vue";
 import Utils from "./config/utils.js";
 
 const router = createRouter({
@@ -20,6 +21,7 @@ const router = createRouter({
     { path: "/checkout-return", name: "checkoutReturn", component: CheckoutReturn },
     { path: "/issues", name: "vehicleIssueReporting", component: VehicleIssueReporting },
     { path: "/maintenance", name: "vehicleMaintenance", component: VehicleMaintenance },
+    { path: "/mileage-service", name: "vehicleMileageService", component: VehicleMileageService },
     { path: "/:pathMatch(.*)*", redirect: { name: "home" } },
   ],
 });

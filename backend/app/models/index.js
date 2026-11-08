@@ -9,6 +9,8 @@ import areaInstructionModel from "./areaInstruction.model.js";
 import emailNotificationModel from "./emailNotification.model.js";
 import vehicleIssueModel from "./vehicleIssue.model.js";
 import maintenanceRequestModel from "./maintenanceRequest.model.js";
+import mileageLogModel from "./mileageLog.model.js";
+import serviceLogModel from "./serviceLog.model.js";
 
 const db = {};
 db.Sequelize = Sequelize;
@@ -23,6 +25,8 @@ db.areaInstruction = areaInstructionModel(sequelize, Sequelize);
 db.emailNotification = emailNotificationModel(sequelize, Sequelize);
 db.vehicleIssue = vehicleIssueModel(sequelize, Sequelize);
 db.maintenanceRequest = maintenanceRequestModel(sequelize, Sequelize);
+db.mileageLog = mileageLogModel(sequelize, Sequelize);
+db.serviceLog = serviceLogModel(sequelize, Sequelize);
 
 const assoc = { constraints: false };
 
@@ -68,5 +72,11 @@ db.maintenanceRequest.belongsTo(db.vehicle, { foreignKey: "vehicle_id", ...assoc
 
 db.vehicleIssue.hasMany(db.maintenanceRequest, { foreignKey: "issue_id", ...assoc });
 db.maintenanceRequest.belongsTo(db.vehicleIssue, { foreignKey: "issue_id", ...assoc });
+
+db.vehicle.hasMany(db.mileageLog, { foreignKey: "vehicle_id", ...assoc });
+db.mileageLog.belongsTo(db.vehicle, { foreignKey: "vehicle_id", ...assoc });
+
+db.vehicle.hasMany(db.serviceLog, { foreignKey: "vehicle_id", ...assoc });
+db.serviceLog.belongsTo(db.vehicle, { foreignKey: "vehicle_id", ...assoc });
 
 export default db;
