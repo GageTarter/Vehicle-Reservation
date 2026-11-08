@@ -5,6 +5,7 @@ import cors from "cors";
 import morgan from "morgan";
 import db from "./app/models/index.js";
 import logger from "./app/config/logger.js";
+import { runDayBeforeNotifications } from "./app/services/notificationService.js";
 
 const shouldAlterSchema =
   process.env.SEQUELIZE_SYNC_ALTER === "true" ||
@@ -28,10 +29,25 @@ async function dropTableForeignKeys(tableName) {
   }
 }
 
+async function dropExtraUserUniqueIndexes() {
+  const [rows] = await db.sequelize.query(
+    `SELECT INDEX_NAME AS name
+     FROM information_schema.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'users'
+       AND INDEX_NAME REGEXP '^(googleId|email)(_[0-9]+)?$'`
+  );
+
+  for (const row of rows) {
+    await db.sequelize.query(`ALTER TABLE \`users\` DROP INDEX \`${row.name}\``);
+  }
+}
+
 if (process.env.NODE_ENV !== "test") {
   db.sequelize
     .query("SET FOREIGN_KEY_CHECKS = 0")
     .then(() => dropTableForeignKeys("reservations"))
+    .then(() => dropExtraUserUniqueIndexes())
     .then(() => db.sequelize.sync(syncOptions))
     .then(() => db.sequelize.query("SET FOREIGN_KEY_CHECKS = 1"))
     .then(() => {
@@ -68,6 +84,13 @@ if (process.env.NODE_ENV !== "test") {
   app.listen(PORT, () => {
     logger.info(`Speckit App API running on port ${PORT}`);
   });
+
+  const hourMs = 60 * 60 * 1000;
+  setInterval(() => {
+    runDayBeforeNotifications(new Date()).catch((error) => {
+      logger.error(`Day-before notification job failed: ${error.message}`);
+    });
+  }, hourMs);
 }
 
 export { logger };

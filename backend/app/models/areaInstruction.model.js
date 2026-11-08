@@ -7,7 +7,11 @@ export default (sequelize, Sequelize) => {
         primaryKey: true,
         autoIncrement: true,
       },
-      area_id: { type: Sequelize.INTEGER, allowNull: false, unique: true },
+      area_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        unique: { name: "area_instructions_area_id_unique" },
+      },
       pickup_instructions: { type: Sequelize.TEXT, allowNull: false },
       return_instructions: { type: Sequelize.TEXT, allowNull: false },
       contact_information: { type: Sequelize.TEXT, allowNull: true },

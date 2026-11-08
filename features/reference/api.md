@@ -14,7 +14,7 @@ Authenticated routes use `Authorization: Bearer <token>`. Mount prefix: `/vehicl
 | `PATCH` | `/vehicleapi/reservations/:id/status` | Change reservation status (triggers a status-change email when the status actually changes) |
 | `POST` | `/vehicleapi/notifications/day-before` | Run the day-before pickup/return job (`system_admin`; body `{ "now": ISO date }` optional for tests) |
 
-A production scheduler should call the day-before job daily. SMTP is not wired; tests inject a mail transport. Set `SMTP_HOST` when a provider is available.
+The API process runs the day-before job once an hour. Tests can also call `POST /vehicleapi/notifications/day-before`. SMTP is not wired; tests inject a mail transport. Set `SMTP_HOST` when a provider is available.
 
 ## Conventions
 

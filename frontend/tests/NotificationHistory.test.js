@@ -71,6 +71,26 @@ describe("Feature 16 — Notification History", () => {
     expect(wrapper.find("[data-testid='notification-list']").exists()).toBe(false);
   });
 
+  it("shows a loading state while history loads", async () => {
+    setUser("area_admin");
+    let resolveLoad;
+    notificationServices.getNotifications.mockReturnValue(
+      new Promise((resolve) => {
+        resolveLoad = resolve;
+      })
+    );
+
+    const { wrapper } = await mountWithPlugins(NotificationHistory);
+    await wrapper.find("#reservation-id").setValue("10");
+    await wrapper.findAll("button").find((btn) => btn.text() === "View history")?.trigger("click");
+
+    expect(wrapper.find("[data-testid='loading']").exists()).toBe(true);
+
+    resolveLoad({ data: [row] });
+    await flushPromises();
+    expect(wrapper.find("[data-testid='loading']").exists()).toBe(false);
+  });
+
   it("shows an empty state when no notifications exist", async () => {
     setUser("system_admin", null);
     const { wrapper } = await mountWithPlugins(NotificationHistory);

@@ -97,6 +97,23 @@ describe("Feature 16 — Area Instructions", () => {
     });
   });
 
+  it("shows a loading state while instructions load", async () => {
+    setUser("area_admin", 1);
+    let resolveLoad;
+    notificationServices.getInstructions.mockReturnValue(
+      new Promise((resolve) => {
+        resolveLoad = resolve;
+      })
+    );
+
+    const { wrapper } = await mountWithPlugins(AreaInstructions);
+    expect(wrapper.find("[data-testid='loading']").exists()).toBe(true);
+
+    resolveLoad({ data: saved });
+    await flushPromises();
+    expect(wrapper.find("[data-testid='loading']").exists()).toBe(false);
+  });
+
   it("Unauthorized users cannot access this screen", async () => {
     setUser("requestor", null);
     const { wrapper } = await mountWithPlugins(AreaInstructions);
