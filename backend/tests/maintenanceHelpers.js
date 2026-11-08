@@ -50,6 +50,8 @@ export async function createIssue(overrides = {}) {
     issue_type: "Maintenance Needed",
     description: "Engine warning light.",
     status: "Open",
+    reported_by: 1,
+    reported_date: new Date(),
     ...overrides,
   });
 }
