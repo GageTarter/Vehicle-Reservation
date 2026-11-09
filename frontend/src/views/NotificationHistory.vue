@@ -4,7 +4,9 @@ import Utils from "../config/utils.js";
 import notificationServices from "../services/notificationServices.js";
 
 const user = computed(() => Utils.getStore("user"));
-const canView = computed(() => ["area_admin", "system_admin"].includes(user.value?.role));
+const canView = computed(() =>
+  ["area_admin", "system_admin", "admin"].includes(user.value?.role)
+);
 
 const loading = ref(false);
 const errorMessage = ref("");

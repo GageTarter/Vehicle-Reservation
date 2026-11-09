@@ -5,7 +5,9 @@ import notificationServices from "../services/notificationServices.js";
 
 const user = computed(() => Utils.getStore("user"));
 const isAreaAdmin = computed(() => user.value?.role === "area_admin");
-const isSystemAdmin = computed(() => user.value?.role === "system_admin");
+const isSystemAdmin = computed(() =>
+  ["system_admin", "admin"].includes(user.value?.role)
+);
 const canManage = computed(() => isAreaAdmin.value || isSystemAdmin.value);
 
 const loading = ref(false);

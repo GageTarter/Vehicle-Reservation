@@ -37,6 +37,15 @@ router.beforeEach((to) => {
     return { name: "home" };
   }
 
+  const role = user?.role;
+  const areaAdminRoutes = ["areaInstructions", "notificationHistory"];
+  if (
+    areaAdminRoutes.includes(to.name) &&
+    !["area_admin", "system_admin", "admin"].includes(role)
+  ) {
+    return { name: "home" };
+  }
+
   return true;
 });
 

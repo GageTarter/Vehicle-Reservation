@@ -8,8 +8,12 @@ import {
 
 const controller = {};
 
+function isSystemAdmin(user) {
+  return user.role === "system_admin" || user.role === "admin";
+}
+
 function canManageInstructions(user, areaId) {
-  if (user.role === "system_admin") {
+  if (isSystemAdmin(user)) {
     return true;
   }
 
@@ -21,7 +25,7 @@ function canManageInstructions(user, areaId) {
 }
 
 function canViewReservation(user, reservation) {
-  if (user.role === "system_admin") {
+  if (isSystemAdmin(user)) {
     return true;
   }
 
@@ -206,7 +210,7 @@ controller.updateStatus = async (req, res) => {
 
 controller.runDayBefore = async (req, res) => {
   try {
-    if (req.user.role !== "system_admin") {
+    if (!isSystemAdmin(req.user)) {
       return res.status(403).send({ message: "You cannot run the day-before notification job." });
     }
 

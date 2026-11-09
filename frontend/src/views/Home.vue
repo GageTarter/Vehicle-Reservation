@@ -1,22 +1,26 @@
 <script setup>
-import { ref } from "vue";
+import { computed } from "vue";
 import { useRouter } from "vue-router";
 import Utils from "../config/utils.js";
 
 const router = useRouter();
-const user = ref(Utils.getStore("user"));
+const user = computed(() => Utils.getStore("user"));
+const role = computed(() => user.value?.role || "");
+
+const canManageArea = computed(() =>
+  ["area_admin", "system_admin", "admin"].includes(role.value)
+);
+const canMaintain = computed(() =>
+  ["maintenance", "area_admin", "system_admin", "admin"].includes(role.value)
+);
 </script>
 
 <template>
   <v-container class="py-10">
-    <h1 class="text-h4 mb-2">Welcome, {{ user?.fName }}</h1>
-    <v-chip class="mb-6">{{ user?.role }}</v-chip>
+    <h1 class="text-h4 mb-2">Vehicle Reservation</h1>
     <p class="text-body-1 mb-6">
-      Manage reservations, issues, maintenance, mileage, instructions, and your account.
+      Open the tools available for your role.
     </p>
-    <v-btn class="oc-cta mr-4 mb-2" color="primary" variant="elevated" @click="router.push({ name: 'account' })">
-      My account
-    </v-btn>
     <v-btn class="oc-cta mr-4 mb-2" color="primary" variant="elevated" @click="router.push({ name: 'checkoutReturn' })">
       Checkout and Return
     </v-btn>
@@ -29,6 +33,7 @@ const user = ref(Utils.getStore("user"));
       Vehicle issues
     </v-btn>
     <v-btn
+      v-if="canMaintain"
       class="oc-cta mr-4 mb-2"
       color="primary"
       variant="elevated"
@@ -37,6 +42,7 @@ const user = ref(Utils.getStore("user"));
       Vehicle maintenance
     </v-btn>
     <v-btn
+      v-if="canMaintain"
       class="oc-cta mr-4 mb-2"
       color="primary"
       variant="elevated"
@@ -45,6 +51,7 @@ const user = ref(Utils.getStore("user"));
       Mileage and service logs
     </v-btn>
     <v-btn
+      v-if="canManageArea"
       class="oc-cta mr-4 mb-2"
       color="primary"
       variant="elevated"
@@ -53,6 +60,7 @@ const user = ref(Utils.getStore("user"));
       Area instructions
     </v-btn>
     <v-btn
+      v-if="canManageArea"
       class="oc-cta mb-2"
       color="primary"
       variant="elevated"
