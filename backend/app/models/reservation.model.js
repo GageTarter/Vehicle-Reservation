@@ -49,27 +49,25 @@ export default (sequelize, Sequelize) => {
         allowNull: true,
         field: "vehicle_id",
       },
-      requester_id: {
-        type: Sequelize.VIRTUAL,
-        get() {
-          return this.getDataValue("requestorUserId");
-        },
-        set(value) {
-          this.setDataValue("requestorUserId", value);
-        },
-      },
-      vehicle_id: {
-        type: Sequelize.VIRTUAL,
-        get() {
-          return this.getDataValue("vehicleId");
-        },
-        set(value) {
-          this.setDataValue("vehicleId", value);
-        },
-      },
     },
     {
       tableName: "reservations",
+      getterMethods: {
+        requester_id() {
+          return this.getDataValue("requestorUserId");
+        },
+        vehicle_id() {
+          return this.getDataValue("vehicleId");
+        },
+      },
+      setterMethods: {
+        requester_id(value) {
+          this.setDataValue("requestorUserId", value);
+        },
+        vehicle_id(value) {
+          this.setDataValue("vehicleId", value);
+        },
+      },
     }
   );
 
