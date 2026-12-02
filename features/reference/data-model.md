@@ -121,7 +121,8 @@ Shared catalogue. No `userId`. Feature 6.
 | `status` | STRING(32) | Required; Feature 8 writes `requested` |
 | `vehicleId` | INTEGER | Nullable; no foreign key until Feature 3 |
 | `checkout_datetime` | DATE | Nullable; set when the requestor checks out (Feature 12) |
-| `return_datetime` | DATE | Nullable; set when an admin confirms return (Feature 12) |
+| `return_datetime` | DATE | Nullable; set when an admin confirms return or a requestor returns an unsafe vehicle (Feature 12) |
+| `return_history` | TEXT | Nullable; one line per unsafe return. Each line keeps the time, vehicle name, issue type, and description (Feature 12) |
 | `preTripEmailSentAt` | DATE | Nullable; set when the day-before pickup email is sent (Feature 10) |
 | `createdAt` | DATE | Sequelize timestamp |
 | `updatedAt` | DATE | Sequelize timestamp |

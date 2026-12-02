@@ -86,7 +86,7 @@
 -- **FR-004:** A reported issue can be associated with a reservation when applicable.
 -- **FR-005:** The system must record the user who reported the issue.
 -- **FR-006:** The system must record the issue type, description, and report date.
--- **FR-007:** The system must support issue types such as Low Gas, Dirty Vehicle, and Maintenance Needed.
+-- **FR-007:** The system must support these issue types: Low Gas, Dirty Vehicle, Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, and Engine failure. Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, and Engine failure are unsafe. An open unsafe issue lets the owning requestor return a checked-out vehicle under Feature 12. Low Gas and Dirty Vehicle do not.
 -- **FR-008:** A requestor must be able to provide a description of the reported issue.
 -- **FR-015:** The system must validate required information before saving an issue.
 -- **FR-016:** The system must display a confirmation when an issue is reported successfully.
@@ -323,7 +323,7 @@ Follow the existing project's UI style and navigation conventions.
 
 - **Purpose:** Allow requestors to create, view, edit, and delete their own vehicle issues and allow authorized administrators to review and manage reported issues.
 - **Requestor view:** Show a form to select or confirm the vehicle, select the issue type, and enter a description. Show the requestor's reported issues with view, edit, and delete actions.
-- **Issue types:** Provide options such as Low Gas, Dirty Vehicle, and Maintenance Needed.
+- **Issue types:** Low Gas, Dirty Vehicle, Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, and Engine failure.
 - **Reservation information:** Allow the requestor to associate the issue with a relevant reservation when applicable.
 - **Primary action:** **Report Issue** — saves the reported vehicle issue.
 - **Requestor edit action:** **Save Changes** — updates an issue the requestor reported.
