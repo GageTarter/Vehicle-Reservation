@@ -8,6 +8,7 @@ import { verifyGoogleIdToken } from "../authorization/googleToken.js";
 const User = db.user;
 const Session = db.session;
 const SESSION_MS = 24 * 60 * 60 * 1000;
+const ROLE_CYCLE = ["user", "admin", "area_admin", "maintenance"];
 
 const exports = {};
 
@@ -100,7 +101,8 @@ exports.toggleRole = async (req, res) => {
     return res.status(401).send({ message: "Unauthorized! Invalid or expired token." });
   }
 
-  const role = user.role === "admin" ? "user" : "admin";
+  const index = ROLE_CYCLE.indexOf(user.role);
+  const role = ROLE_CYCLE[(index + 1) % ROLE_CYCLE.length];
   await user.update({ role });
 
   const header = req.headers.authorization || "";

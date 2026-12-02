@@ -16,6 +16,13 @@ const saving = ref(false);
 const deleting = ref(false);
 const signingOut = ref(false);
 const switchingRole = ref(false);
+const ROLE_CYCLE = ["user", "admin", "area_admin", "maintenance"];
+
+function nextRoleLabel(role) {
+  const index = ROLE_CYCLE.indexOf(role);
+  const next = ROLE_CYCLE[(index + 1) % ROLE_CYCLE.length];
+  return `Switch to ${next}`;
+}
 
 function serverMessage(error) {
   return error.response?.data?.message || "";
@@ -154,7 +161,7 @@ onMounted(loadAccount);
           <div class="d-flex align-center ga-2 mb-4">
             <v-chip>{{ account.role }}</v-chip>
             <v-btn variant="outlined" :loading="switchingRole" @click="toggleRole">
-              {{ account.role === "admin" ? "Switch to user" : "Switch to admin" }}
+              {{ nextRoleLabel(account.role) }}
             </v-btn>
           </div>
           <p class="text-body-1 mb-1">{{ account.fName }}</p>

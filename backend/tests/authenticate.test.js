@@ -79,9 +79,27 @@ describe("Feature 1 — Google Authentication", () => {
     });
   });
 
-  describe("US-1.6 — Distinguish admins from users", () => {
+  describe("US-1.6 — Distinguish admins from other roles", () => {
     it("User is rejected by the admin guard", async () => {
       const { token } = await createUserWithSession({ role: "user" });
+
+      const response = await request(probe).get("/admin").set("Authorization", `Bearer ${token}`);
+
+      expect(response.status).toBe(403);
+      expect(response.body).toEqual({ message: "Forbidden! Admin access required." });
+    });
+
+    it("Area admin is rejected by the admin guard", async () => {
+      const { token } = await createUserWithSession({ role: "area_admin" });
+
+      const response = await request(probe).get("/admin").set("Authorization", `Bearer ${token}`);
+
+      expect(response.status).toBe(403);
+      expect(response.body).toEqual({ message: "Forbidden! Admin access required." });
+    });
+
+    it("Maintenance user is rejected by the admin guard", async () => {
+      const { token } = await createUserWithSession({ role: "maintenance" });
 
       const response = await request(probe).get("/admin").set("Authorization", `Bearer ${token}`);
 

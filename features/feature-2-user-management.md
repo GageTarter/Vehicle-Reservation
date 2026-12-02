@@ -202,7 +202,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 ### [View: Account] — route name `account`
 *   Protected. The existing router guard sends a signed-out visitor to `login`
 *   Shows email and role as read-only. Role stays a `<v-chip>`
-*   **Switch to admin** when the signed-in role is not `admin`, and **Switch to user** when it is `admin`. The button calls `POST /vehicles/auth/role`, stores the response, updates the chip, and dispatches `user-logged-in`. A failed switch uses the page error alert, or **Could not change role.** when the server sends no message.
+*   One button advances the signed-in role one step: `user` → `admin` → `area_admin` → `maintenance` → `user`. The label is the next role: **Switch to admin**, **Switch to area_admin**, **Switch to maintenance**, or **Switch to user**. The button calls `POST /vehicles/auth/role`, stores the response, updates the chip, and dispatches `user-logged-in`. A failed switch uses the page error alert, or **Could not change role.** when the server sends no message.
 *   Shows first name and last name
 *   Edit opens the name fields. Save submits the PUT. Cancel closes edit with no request
 *   Delete account asks for confirmation. Confirm sends DELETE. Cancel sends nothing.
@@ -227,7 +227,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 
 ## Key Entities
 
-- **User**: a Google-backed account with `googleId`, email, name, and role `user` or `admin`.
+- **User**: a Google-backed account with `googleId`, email, name, and exactly one role: `user`, `admin`, `area_admin`, or `maintenance`.
 - **Session**: a server-side record tying a JWT token to a user; expires 24 hours after creation.
 
 ---
@@ -271,7 +271,16 @@ Associations are wired in `backend/app/models/index.js`, not in controllers.
 *   **When** I click **Switch to admin**
 *   **Then** the role chip shows `admin`
 *   **And** `localStorage` key `user` has `role` `admin`
+*   **And** the button label is **Switch to area_admin**
+*   **When** I click **Switch to area_admin**
+*   **Then** the role chip shows `area_admin`
+*   **And** the button label is **Switch to maintenance**
+*   **When** I click **Switch to maintenance**
+*   **Then** the role chip shows `maintenance`
 *   **And** the button label is **Switch to user**
+*   **When** I click **Switch to user**
+*   **Then** the role chip shows `user`
+*   **And** the button label is **Switch to admin**
 
 #### Scenario: Signed-out user opens account
 *   **Given** I have no session in `localStorage`
