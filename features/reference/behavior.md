@@ -18,7 +18,7 @@ They do **not** authorize new scope — implement only from `features/feature-*.
 | The first verified `sub` creates a `user`. Later sign-ins for that `sub` reuse the account. | `201` on create, `200` on return. A repeated `sub` is not a duplicate-email `400`. | Feature 1 |
 | Self-service sign-in cannot choose a role. | Request `role` is ignored. New rows are `user`. | Feature 1 |
 | The seed script creates the first admin. An `admin` or `area_admin` can later set one role. | `npm run seed:admin` sets the first `admin`. `PUT /vehicles/users/:id/role` writes only `role`. | Feature 1, Feature 2 |
-| A signed-in user can switch their own role. | `POST /vehicles/auth/role` sets `admin` to `user` and any other role to `admin`. A body `role` is ignored. Home stores the response and updates the role chip. | Feature 1 |
+| A signed-in user can switch their own role. | `POST /vehicles/auth/role` sets `admin` to `user` and any other role to `admin`. A body `role` is ignored. The account page stores the response and updates the role chip. | Feature 1, Feature 2 |
 | A session lasts 24 hours and is reused when the same user signs in again before it expires. | JWT `expiresIn: 86400` and `sessions.expirationDate`. The token is stored on the session row. | Feature 1 |
 | Every authenticated request resolves to one user. | `authenticate` sets `req.user = { id, role }` from the joined `users` row. | Feature 1 |
 | Missing bearer token | `401` `{ "message": "Unauthorized! No token provided." }` | Feature 1 |
@@ -28,7 +28,7 @@ They do **not** authorize new scope — implement only from `features/feature-*.
 | The browser keeps one session under `localStorage` key `user`. | Login writes the success payload with `Utils.setStore`. Axios sends `Authorization: Bearer <token>`. A `401` clears `user` and redirects to `login`. | Feature 1 |
 | Anonymous visitors cannot open protected screens. A signed-in visitor cannot stay on `login`. | `router.beforeEach` | Feature 1 |
 | Dismissing the Google prompt stays on `login` and does not call the API. | Login catches cancellation before `authServices.googleSignIn`. | Feature 1 |
-| Home shows the first name and the role, and offers **Switch to admin** or **Switch to user**, plus **My account** when the role is not system admin. A signed-in user also sees the menu. | `Home.vue`, `MenuBar.vue` | Feature 1, Feature 2, Feature 3 |
+| Home shows the first name and the role, plus **My account** when the role is not system admin. **Switch to admin** or **Switch to user** is on the account page. A signed-in user also sees the menu. | `Home.vue`, `Account.vue`, `MenuBar.vue` | Feature 1, Feature 2, Feature 3 |
 | The menu shows **Vehicles** and **Drivers** to a signed-in user, and **Users** only when `role` is `admin` or `area_admin`. | `MenuBar.vue` | Feature 2, Feature 3, Feature 4 |
 | Vehicles are listed oldest first. The screen columns are make, model, year, VIN, purchase date, color, passenger capacity, license plate number, license plate expiration, area, and actions. | `GET /fleets/vehicles` order `createdAt` ASC | Feature 3 |
 | Create and edit use the same ten fields, including `area` as typed text. The button label is **+ New vehicle**. | `VehicleList.vue`, `VehicleForm.vue` | Feature 3 |
@@ -38,7 +38,7 @@ They do **not** authorize new scope — implement only from `features/feature-*.
 | The driver screen columns are name, last name, driver ID, license state, license expiration, approved date, area, status, and actions. Each row also carries `Last, First` for screen readers. | `driverList.vue` | Feature 4 |
 | Create and edit use the same eight required fields. **Area** is a dropdown filled from `GET /areaapi/areas` (each area's `name`). Until that endpoint exists, the list is empty and the area can be typed. | `DriverForm.vue`, `areaServices.js` | Feature 4 |
 | A blank field on create or edit shows that field's required message and does not call the API. On create, a driver ID already in the list shows **driver id is in use. Enter a different driver id.** and does not call the API. Length and date failures come from the API and show in a `v-alert`. | `driverList.vue`, `driver.validation.js` | Feature 4 |
-| The account page shows email, first name, last name, and role from `GET /vehicles/me`. | `Account.vue` | Feature 2 |
+| The account page shows email, first name, last name, and role from `GET /vehicles/me`, and offers **Switch to admin** or **Switch to user**. | `Account.vue` | Feature 2 |
 | A signed-in user can change only `fName` and `lName`. `email`, `googleId`, and `role` in the body are ignored. A successful save updates `localStorage` key `user`. | `PUT /vehicles/me` | Feature 2 |
 | `fName` and `lName` must be strings. Empty strings are allowed. A missing or non-string name is rejected. | `400` `{ "message": "First and last name must be text." }` | Feature 2 |
 | Canceling edit or delete stays on the account page and does not call the API. | `Account.vue` | Feature 2 |

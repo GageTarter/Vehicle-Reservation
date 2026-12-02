@@ -174,8 +174,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 *   Minimal protected landing page shown after a successful sign-in.
 *   Displays a welcome message using the user's first name.
 *   Displays the signed-in role as a `<v-chip>` so the admin/user distinction is demonstrable before later features add real screens.
-*   **Switch to admin** when the signed-in role is not `admin`, and **Switch to user** when it is `admin`. The button calls `POST /vehicles/auth/role`, then stores the response and updates the chip.
-*   A failed role switch renders `<v-alert type="error" density="compact">` with the server message.
+*   Feature 2 moves **Switch to admin** / **Switch to user** onto the account page. The button still calls `POST /vehicles/auth/role`, stores the response, and updates the role chip there. A failed switch renders the account page error alert.
 *   **Sign out** button on this page (standalone `v-btn`; moves into `MenuBar` when a later feature introduces app chrome).
 *   **No `MenuBar`** anywhere in Feature 1 — auth pages and this placeholder use a full-screen layout only.
 
@@ -361,12 +360,7 @@ Associations are wired in `backend/app/models/index.js`, not in controllers.
 *   **When** I POST `/vehicles/auth/role`
 *   **Then** the API returns `401` with `{ "message": "Unauthorized! No token provided." }`
 
-#### Scenario: Home button switches the displayed role
-*   **Given** I am signed in as a user and I am on the home page
-*   **When** I click **Switch to admin**
-*   **Then** the role chip shows `admin`
-*   **And** `localStorage` key `user` has `role` `admin`
-*   **And** the button label is **Switch to user**
+The home-page button scenario moved to Feature 2 (`Account button switches the displayed role`).
 
 ---
 
@@ -395,7 +389,6 @@ Each scenario above must map to at least one automated test.
 | US-1.6 | Signed-in user switches to admin | `backend/tests/auth.test.js` | `Signed-in user switches to admin` |
 | US-1.6 | Signed-in admin switches to user | `backend/tests/auth.test.js` | `Signed-in admin switches to user` |
 | US-1.6 | Role switch without a token is rejected | `backend/tests/auth.test.js` | `Role switch without a token is rejected` |
-| US-1.6 | Home button switches the displayed role | `frontend/tests/Home.test.js` | `Home button switches the displayed role` |
 
 ---
 
@@ -422,7 +415,7 @@ Do not implement behavior not in this spec.
 *   [x] Backend and frontend implemented per this spec (**FR-001**–**FR-014** satisfied)
 *   [ ] **Success Criteria (SC-001**–**SC-004)** met
 *   [x] All mapped tests pass (`npm test`)
-*   [x] Test Coverage Map complete (20 scenarios, 20 matching `it` names)
+*   [x] Test Coverage Map complete (19 scenarios, 19 matching `it` names). The home role-switch button scenario moved to Feature 2.
 *   [x] `features/reference/data-model.md` updated — `users`, `sessions`
 *   [x] `features/reference/api.md` updated — `POST /vehicles/auth/google`, role switch, and logout
 *   [x] `features/reference/behavior.md` updated — identity, session, access, validation, UI rules
