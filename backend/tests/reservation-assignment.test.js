@@ -92,6 +92,30 @@ describe("Feature 9 — Vehicle Assignment and Availability", () => {
       expect(response.body.vehicleId).toBe(vehicle.id);
     });
 
+    it("Admin cannot assign another vehicle to a checked-out reservation", async () => {
+      const admin = await createUserWithSession("admin");
+      const requestor = await createUserWithSession("user");
+      const assigned = await db.vehicle.create(kitVehicleFields({ userId: admin.user.id, name: "Van 1" }));
+      const other = await db.vehicle.create(kitVehicleFields({ userId: admin.user.id, name: "Van 2" }));
+      const reservation = await createReservation(requestor.user.id, {
+        status: "Checked Out",
+        vehicleId: assigned.id,
+      });
+
+      const response = await request(app)
+        .put(`/vehicles/reservations/${reservation.id}/assignment`)
+        .set("Authorization", `Bearer ${admin.token}`)
+        .send({ vehicleId: other.id });
+
+      expect(response.status).toBe(409);
+      expect(response.body.message).toBe(
+        "A checked-out reservation cannot be assigned another vehicle.",
+      );
+      const saved = await db.reservation.findByPk(reservation.id);
+      expect(saved.status).toBe("Checked Out");
+      expect(saved.vehicleId).toBe(assigned.id);
+    });
+
     it("Requestor cannot assign a vehicle", async () => {
       const requestor = await createUserWithSession("user");
       const reservation = await createReservation(requestor.user.id);

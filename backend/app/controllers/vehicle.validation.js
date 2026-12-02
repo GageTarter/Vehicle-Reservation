@@ -178,6 +178,7 @@ export function validateVehicle(body, mode) {
 export function toVehicleJson(row) {
   return {
     id: row.id,
+    name: row.name,
     make: row.make,
     model: row.model,
     year: row.year,

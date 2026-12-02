@@ -57,6 +57,10 @@ export default (sequelize, Sequelize) => {
         type: Sequelize.DATE,
         allowNull: true,
       },
+      return_history: {
+        type: Sequelize.TEXT,
+        allowNull: true,
+      },
       preTripEmailSentAt: {
         type: Sequelize.DATE,
         allowNull: true,

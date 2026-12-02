@@ -42,11 +42,58 @@ const form = ref(emptyForm());
 const isRequestor = computed(() => Utils.getStore("user")?.role !== "admin");
 const isAdmin = computed(() => Utils.getStore("user")?.role === "admin");
 
+function canReassign(row) {
+  return isAdmin.value && !["reserved", "Checked Out", "Returned"].includes(row.status);
+}
+
 const statusLabel = {
   requested: "Requested",
   awaiting_vehicle: "Awaiting vehicle",
   reserved: "Reserved",
+  "Checked Out": "Checked out",
+  Returned: "Returned",
 };
+
+function statusColor(status) {
+  if (status === "Checked Out" || status === "reserved") {
+    return "primary";
+  }
+
+  if (status === "Returned") {
+    return "success";
+  }
+
+  if (status === "awaiting_vehicle") {
+    return "warning";
+  }
+
+  return "secondary";
+}
+
+function displayWhen(value) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value || "";
+  }
+
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const pad = (part) => String(part).padStart(2, "0");
+
+  return `${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()} · ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function vehicleLabel(row) {
+  if (row.vehicleName) {
+    return row.vehicleName;
+  }
+
+  if (row.vehicleId) {
+    return `Vehicle ${row.vehicleId}`;
+  }
+
+  return "No vehicle assigned";
+}
 
 function destinationName(id) {
   return destinations.value.find((item) => item.id === id)?.name || `Destination ${id}`;
@@ -158,6 +205,10 @@ async function submit() {
   }
 }
 
+function selectedVehicleName() {
+  return vehicles.value.find((vehicle) => vehicle.id === assignVehicleId.value)?.name || "";
+}
+
 function openAssign(row) {
   assignTarget.value = row;
   assignVehicleId.value = null;
@@ -178,8 +229,11 @@ async function reserveVehicle() {
     const response = await reservationServices.assign(assignTarget.value.id, {
       vehicleId: assignVehicleId.value,
     });
+    const vehicleName = selectedVehicleName();
     reservations.value = reservations.value.map((row) =>
-      row.id === response.data.id ? response.data : row,
+      row.id === response.data.id
+        ? { ...response.data, vehicleName: response.data.vehicleName || vehicleName }
+        : row,
     );
     assignDialog.value = false;
   } catch (err) {
@@ -227,70 +281,122 @@ onMounted(async () => {
 </script>
 
 <template>
-  <v-container>
-    <div class="d-flex align-center justify-space-between mb-4">
-      <h1 class="text-h4">My Requests</h1>
-      <v-btn v-if="isRequestor" color="primary" class="oc-cta" @click="openCreate">+ New Request</v-btn>
+  <v-container class="py-8">
+    <div class="d-flex flex-wrap align-center justify-space-between ga-4 mb-6">
+      <div>
+        <h1 class="text-h4 mb-1">My Requests</h1>
+        <p class="text-body-1 mb-0">Ask for a vehicle, then follow the trip from here.</p>
+      </div>
+      <v-btn v-if="isRequestor" color="primary" variant="elevated" class="oc-cta" @click="openCreate">
+        + New Request
+      </v-btn>
     </div>
 
-    <v-progress-linear v-if="loading" indeterminate color="primary" />
-    <v-alert v-else-if="loadError" type="error">{{ loadError }}</v-alert>
-    <p v-else-if="reservations.length === 0">No requests yet. Create your first request.</p>
+    <v-progress-linear v-if="loading" indeterminate color="primary" class="mb-4" />
+    <v-alert v-else-if="loadError" type="error" variant="tonal">{{ loadError }}</v-alert>
+    <v-alert v-else-if="reservations.length === 0" type="info" variant="tonal">
+      No requests yet. Create your first request.
+    </v-alert>
 
-    <v-list v-else lines="two">
-      <v-list-item v-for="row in reservations" :key="row.id">
-        <v-list-item-title>
-          {{ row.partyName || "Request" }} — {{ destinationName(row.destinationId) }}
-        </v-list-item-title>
-        <v-list-item-subtitle>
-          {{ row.startAt }} to {{ row.endAt }} · {{ row.passengerCount }} people
-        </v-list-item-subtitle>
-        <template #append>
-          <v-chip class="mr-2" size="small">{{ statusLabel[row.status] || row.status }}</v-chip>
+    <v-card
+      v-for="row in reservations"
+      :key="row.id"
+      class="mb-4"
+      elevation="2"
+      rounded="lg"
+    >
+      <v-card-text>
+        <div class="d-flex flex-wrap align-start justify-space-between ga-4">
+          <div>
+            <div class="text-h6">{{ row.partyName || "Request" }}</div>
+            <div class="text-body-2">
+              Reservation {{ row.id }} · {{ destinationName(row.destinationId) }}
+            </div>
+          </div>
+          <v-chip :color="statusColor(row.status)" variant="tonal">
+            {{ statusLabel[row.status] || row.status }}
+          </v-chip>
+        </div>
+
+        <v-row class="mt-2">
+          <v-col cols="12" sm="6" md="3">
+            <div class="text-caption text-medium-emphasis">Vehicle</div>
+            <div>{{ vehicleLabel(row) }}</div>
+          </v-col>
+          <v-col cols="12" sm="6" md="3">
+            <div class="text-caption text-medium-emphasis">People</div>
+            <div>{{ row.passengerCount }} people</div>
+          </v-col>
+          <v-col cols="12" sm="6" md="3">
+            <div class="text-caption text-medium-emphasis">Start</div>
+            <div>{{ displayWhen(row.startAt) }}</div>
+          </v-col>
+          <v-col cols="12" sm="6" md="3">
+            <div class="text-caption text-medium-emphasis">End</div>
+            <div>{{ displayWhen(row.endAt) }}</div>
+          </v-col>
+          <v-col v-if="row.returnDatetime" cols="12" sm="6" md="3">
+            <div class="text-caption text-medium-emphasis">Returned</div>
+            <div>{{ displayWhen(row.returnDatetime) }}</div>
+          </v-col>
+        </v-row>
+
+        <div v-if="row.noteText" class="text-body-2 mt-2">{{ row.noteText }}</div>
+        <div v-if="row.returnHistory" class="mt-4">
+          <div class="text-caption text-medium-emphasis">Return history</div>
+          <div class="text-body-2" style="white-space: pre-line">{{ row.returnHistory }}</div>
+        </div>
+
+        <div class="d-flex flex-wrap align-center ga-2 mt-4">
           <v-btn
             v-if="isRequestor && row.status === 'requested'"
             icon="mdi-pencil"
             size="small"
+            variant="text"
             aria-label="Edit request"
             @click="openEdit(row)"
           />
           <v-btn
-            v-if="isAdmin && row.status !== 'reserved'"
-            size="small"
-            class="ml-2"
+            v-if="canReassign(row)"
+            color="primary"
+            variant="elevated"
+            class="oc-cta"
             @click="openAssign(row)"
           >
             Assign vehicle
           </v-btn>
           <v-btn
-            v-if="isAdmin && row.status !== 'reserved'"
-            size="small"
-            class="ml-2"
+            v-if="canReassign(row)"
+            color="secondary"
+            variant="outlined"
+            class="oc-cta"
             @click="markAwaiting(row)"
           >
             Mark awaiting vehicle
           </v-btn>
-        </template>
-      </v-list-item>
-    </v-list>
+        </div>
+      </v-card-text>
+    </v-card>
 
     <v-dialog v-model="dialog" max-width="560">
-      <v-card>
+      <v-card rounded="lg">
         <v-card-title>{{ editingId ? "Edit request" : "New request" }}</v-card-title>
         <v-card-text>
-          <v-alert v-if="formError" type="error" class="mb-4">{{ formError }}</v-alert>
-          <v-text-field v-model="form.partyName" label="Party or team name" />
-          <v-select v-model="form.driverId" :items="drivers" item-title="name" item-value="id" label="Driver" />
+          <v-alert v-if="formError" type="error" variant="tonal" class="mb-4">{{ formError }}</v-alert>
+          <v-text-field v-model="form.partyName" label="Party or team name" density="comfortable" rounded="lg" />
+          <v-select v-model="form.driverId" :items="drivers" item-title="name" item-value="id" label="Driver" density="comfortable" rounded="lg" />
           <v-select
             v-model="form.destinationId"
             :items="destinations"
             item-title="name"
             item-value="id"
             label="Destination"
+            density="comfortable"
+            rounded="lg"
           />
-          <v-text-field v-model="form.startAt" label="Start" type="datetime-local" />
-          <v-text-field v-model="form.endAt" label="End" type="datetime-local" />
-          <v-text-field v-model="form.passengerCount" label="Number of people" type="number" />
+          <v-text-field v-model="form.startAt" label="Start" type="datetime-local" density="comfortable" rounded="lg" />
+          <v-text-field v-model="form.endAt" label="End" type="datetime-local" density="comfortable" rounded="lg" />
+          <v-text-field v-model="form.passengerCount" label="Number of people" type="number" density="comfortable" rounded="lg" />
           <v-select
             :model-value="form.noteText"
             :items="requestNotes"
@@ -298,12 +404,14 @@ onMounted(async () => {
             item-value="text"
             label="Note"
             clearable
+            density="comfortable"
+            rounded="lg"
             @update:model-value="chooseNote"
           />
         </v-card-text>
-        <v-card-actions>
+        <v-card-actions class="px-4 pb-4">
           <v-spacer />
-          <v-btn @click="dialog = false">Cancel</v-btn>
+          <v-btn color="secondary" variant="text" @click="dialog = false">Cancel</v-btn>
           <v-btn color="primary" variant="elevated" class="oc-cta" :loading="saving" @click="submit">
             {{ editingId ? "Save" : "Submit" }}
           </v-btn>
@@ -312,22 +420,32 @@ onMounted(async () => {
     </v-dialog>
 
     <v-dialog v-model="assignDialog" max-width="480">
-      <v-card>
+      <v-card rounded="lg">
         <v-card-title>Assign vehicle</v-card-title>
         <v-card-text>
-          <v-alert v-if="assignError" type="error" class="mb-4">{{ assignError }}</v-alert>
+          <p v-if="assignTarget" class="mb-4">
+            Reservation {{ assignTarget.id }} · {{ assignTarget.partyName || "Request" }}
+          </p>
+          <p v-if="assignTarget?.returnDatetime" class="mb-4">
+            {{ assignTarget.vehicleName || "The vehicle" }} was returned
+            {{ displayWhen(assignTarget.returnDatetime) }}.
+          </p>
+          <v-alert v-if="assignError" type="error" variant="tonal" class="mb-4">{{ assignError }}</v-alert>
           <v-select
             v-model="assignVehicleId"
             :items="vehicles"
             item-title="name"
             item-value="id"
             label="Vehicle"
+            density="comfortable"
+            rounded="lg"
           />
+          <p v-if="selectedVehicleName()" class="mt-2">You are assigning {{ selectedVehicleName() }}.</p>
         </v-card-text>
-        <v-card-actions>
+        <v-card-actions class="px-4 pb-4">
           <v-spacer />
-          <v-btn @click="assignDialog = false">Cancel</v-btn>
-          <v-btn color="primary" class="oc-cta" :loading="saving" @click="reserveVehicle">Reserve</v-btn>
+          <v-btn color="secondary" variant="text" @click="assignDialog = false">Cancel</v-btn>
+          <v-btn color="primary" variant="elevated" class="oc-cta" :loading="saving" @click="reserveVehicle">Reserve</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
