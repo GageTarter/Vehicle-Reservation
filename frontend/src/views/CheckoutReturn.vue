@@ -35,20 +35,12 @@ function canCheckout() {
   );
 }
 
-function canReturn() {
-  return isAdmin.value && reservation.value?.status === "Checked Out";
-}
-
 function canReturnForMaintenance() {
   return (
     isRequestor.value &&
     reservation.value?.status === "Checked Out" &&
     reservation.value?.maintenanceIssue
   );
-}
-
-function canAssignReplacement() {
-  return isAdmin.value && reservation.value?.status === "awaiting_vehicle";
 }
 
 function statusColor(status) {
@@ -86,6 +78,23 @@ function displayWhen(value, empty) {
 
 function canCheckOutTrip(trip) {
   return ["Assigned", "reserved"].includes(trip.status) && trip.vehicle_id;
+}
+
+function historyLines(value) {
+  return String(value || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+async function returnListedTrip(row) {
+  reservation.value = row;
+  await markAsReturned();
+}
+
+async function assignListedTrip(row) {
+  reservation.value = row;
+  await assignReplacement();
 }
 
 async function checkOutTrip(trip) {
@@ -278,45 +287,82 @@ onMounted(() => {
           You do not have a trip with a vehicle yet.
         </v-alert>
 
-        <v-card
-          v-for="trip in myTrips"
-          :key="trip.reservation_id"
-          variant="outlined"
-          rounded="lg"
-          class="mb-4 pa-4"
-        >
-          <div class="d-flex flex-wrap align-center justify-space-between ga-4">
-            <div>
-              <div class="text-caption text-medium-emphasis">Vehicle</div>
-              <div class="text-h6">{{ trip.vehicle_name || `Vehicle ${trip.vehicle_id}` }}</div>
-              <div class="text-body-2">
-                Reservation {{ trip.reservation_id }}
-                · {{ displayWhen(trip.start_datetime, "") }} to {{ displayWhen(trip.end_datetime, "") }}
+        <v-expansion-panels v-if="myTrips.length" multiple variant="accordion" class="mb-6">
+          <v-expansion-panel
+            v-for="trip in myTrips"
+            :key="trip.reservation_id"
+            :value="trip.reservation_id"
+            class="mb-3"
+            rounded="lg"
+          >
+            <v-expansion-panel-title>
+              <div class="d-flex flex-wrap align-center justify-space-between ga-3 w-100 pr-4">
+                <div>
+                  <div class="text-subtitle-1">{{ trip.vehicle_name || `Vehicle ${trip.vehicle_id}` }}</div>
+                  <div class="text-body-2">Reservation {{ trip.reservation_id }}</div>
+                </div>
+                <v-chip :color="statusColor(trip.status)" size="small" variant="tonal" @click.stop>
+                  {{ trip.status }}
+                </v-chip>
               </div>
-            </div>
-            <v-chip :color="statusColor(trip.status)" variant="tonal">{{ trip.status }}</v-chip>
-          </div>
-          <v-btn
-            v-if="canCheckOutTrip(trip)"
-            class="oc-cta mt-4 mr-2"
-            color="primary"
-            variant="elevated"
-            :loading="loading"
-            @click="checkOutTrip(trip)"
-          >
-            Check Out Vehicle
-          </v-btn>
-          <v-btn
-            v-if="trip.maintenanceIssue"
-            class="oc-cta mt-4"
-            color="primary"
-            variant="elevated"
-            :loading="loading"
-            @click="returnTrip(trip)"
-          >
-            Return for maintenance
-          </v-btn>
-        </v-card>
+            </v-expansion-panel-title>
+            <v-expansion-panel-text eager>
+              <v-sheet rounded="lg" border class="pa-4">
+                <v-row>
+                  <v-col cols="12" sm="6">
+                    <div class="text-caption text-medium-emphasis">Start</div>
+                    <div>{{ displayWhen(trip.start_datetime, "") }}</div>
+                  </v-col>
+                  <v-col cols="12" sm="6">
+                    <div class="text-caption text-medium-emphasis">End</div>
+                    <div>{{ displayWhen(trip.end_datetime, "") }}</div>
+                  </v-col>
+                  <v-col cols="12" sm="6">
+                    <div class="text-caption text-medium-emphasis">Checkout</div>
+                    <div>{{ displayWhen(trip.checkout_datetime, "Not checked out") }}</div>
+                  </v-col>
+                  <v-col cols="12" sm="6">
+                    <div class="text-caption text-medium-emphasis">Return</div>
+                    <div>{{ displayWhen(trip.return_datetime, "Not returned") }}</div>
+                  </v-col>
+                </v-row>
+              </v-sheet>
+              <v-sheet v-if="historyLines(trip.return_history).length" rounded="lg" border class="pa-4 mt-4">
+                <div class="text-subtitle-2 mb-2">Return history</div>
+                <div
+                  v-for="(line, index) in historyLines(trip.return_history)"
+                  :key="index"
+                  class="text-body-2"
+                  :class="{ 'mt-2': index > 0 }"
+                >
+                  {{ line }}
+                </div>
+              </v-sheet>
+              <div class="d-flex flex-wrap ga-2 mt-4">
+                <v-btn
+                  v-if="canCheckOutTrip(trip)"
+                  class="oc-cta"
+                  color="primary"
+                  variant="elevated"
+                  :loading="loading"
+                  @click.stop="checkOutTrip(trip)"
+                >
+                  Check Out Vehicle
+                </v-btn>
+                <v-btn
+                  v-if="trip.status === 'Checked Out' && trip.maintenanceIssue"
+                  class="oc-cta"
+                  color="primary"
+                  variant="elevated"
+                  :loading="loading"
+                  @click.stop="returnTrip(trip)"
+                >
+                  Return for maintenance
+                </v-btn>
+              </div>
+            </v-expansion-panel-text>
+          </v-expansion-panel>
+        </v-expansion-panels>
 
         <v-row align="center">
           <v-col cols="12" md="6">
@@ -370,35 +416,42 @@ onMounted(() => {
               <div class="text-caption text-medium-emphasis">Return</div>
               <div>{{ displayWhen(reservation.return_datetime, "Not returned") }}</div>
             </v-col>
-            <v-col v-if="reservation.return_history" cols="12">
+            <v-col v-if="historyLines(reservation.return_history).length" cols="12">
               <div class="text-caption text-medium-emphasis">Return history</div>
-              <div style="white-space: pre-line">{{ reservation.return_history }}</div>
+              <div
+                v-for="(line, index) in historyLines(reservation.return_history)"
+                :key="index"
+                class="text-body-2"
+                :class="{ 'mt-2': index > 0 }"
+              >
+                {{ line }}
+              </div>
             </v-col>
           </v-row>
+          <div class="d-flex flex-wrap ga-2 mt-4">
+            <v-btn
+              v-if="canCheckout()"
+              class="oc-cta"
+              color="primary"
+              variant="elevated"
+              :loading="loading"
+              @click="checkOutVehicle"
+            >
+              Check Out Vehicle
+            </v-btn>
+            <v-btn
+              v-if="canReturnForMaintenance()"
+              class="oc-cta"
+              color="primary"
+              variant="elevated"
+              :loading="loading"
+              @click="markAsReturned"
+            >
+              Return for maintenance
+            </v-btn>
+          </div>
         </v-sheet>
       </v-card-text>
-      <v-card-actions class="px-4 pb-4">
-        <v-btn
-          v-if="canCheckout()"
-          class="oc-cta"
-          color="primary"
-          variant="elevated"
-          :loading="loading"
-          @click="checkOutVehicle"
-        >
-          Check Out Vehicle
-        </v-btn>
-        <v-btn
-          v-if="canReturnForMaintenance()"
-          class="oc-cta"
-          color="primary"
-          variant="elevated"
-          :loading="loading"
-          @click="markAsReturned"
-        >
-          Return for maintenance
-        </v-btn>
-      </v-card-actions>
     </v-card>
 
     <v-card v-if="isAdmin" elevation="2" rounded="lg">
@@ -413,109 +466,106 @@ onMounted(() => {
           No reservations require checkout or return.
         </v-alert>
 
-        <v-table v-if="reservations.length" data-testid="reservation-list" hover>
-          <thead>
-            <tr>
-              <th>Reservation</th>
-              <th>Requestor</th>
-              <th>Vehicle</th>
-              <th>Status</th>
-              <th>Checkout</th>
-              <th>Return</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in reservations" :key="row.reservation_id">
-              <td>{{ row.reservation_id }}</td>
-              <td>{{ row.requester_name || row.requester_id }}</td>
-              <td>{{ row.vehicle_name || row.vehicle_id }}</td>
-              <td>
-                <v-chip :color="statusColor(row.status)" size="small" variant="tonal">{{ row.status }}</v-chip>
-              </td>
-              <td>{{ displayWhen(row.checkout_datetime, "—") }}</td>
-              <td>{{ displayWhen(row.return_datetime, "—") }}</td>
-              <td>
-                <v-btn variant="text" color="primary" class="oc-cta" @click="reservation = row">
-                  View
-                </v-btn>
-              </td>
-            </tr>
-          </tbody>
-        </v-table>
-
-        <v-sheet
-          v-if="reservation && isAdmin"
-          rounded="lg"
-          class="mt-6 pa-4"
-          border
+        <v-expansion-panels
+          v-if="reservations.length"
+          data-testid="reservation-list"
+          multiple
+          variant="accordion"
         >
-          <div class="d-flex flex-wrap align-center justify-space-between ga-4 mb-4">
-            <div>
-              <div class="text-caption text-medium-emphasis">Reservation {{ reservation.reservation_id }}</div>
-              <div class="text-h6">{{ reservation.vehicle_name || reservation.vehicle_id || "No vehicle" }}</div>
-              <div class="text-body-2">{{ reservation.requester_name || reservation.requester_id }}</div>
-            </div>
-            <v-chip :color="statusColor(reservation.status)" variant="tonal">{{ reservation.status }}</v-chip>
-          </div>
-          <v-row class="mb-2">
-            <v-col cols="12" sm="6">
-              <div class="text-caption text-medium-emphasis">Start</div>
-              <div>{{ displayWhen(reservation.start_datetime, "") }}</div>
-            </v-col>
-            <v-col cols="12" sm="6">
-              <div class="text-caption text-medium-emphasis">End</div>
-              <div>{{ displayWhen(reservation.end_datetime, "") }}</div>
-            </v-col>
-            <v-col cols="12" sm="6">
-              <div class="text-caption text-medium-emphasis">Checkout</div>
-              <div>{{ displayWhen(reservation.checkout_datetime, "Not checked out") }}</div>
-            </v-col>
-            <v-col cols="12" sm="6">
-              <div class="text-caption text-medium-emphasis">Return</div>
-              <div>{{ displayWhen(reservation.return_datetime, "Not returned") }}</div>
-            </v-col>
-            <v-col v-if="reservation.return_history" cols="12">
-              <div class="text-caption text-medium-emphasis">Return history</div>
-              <div style="white-space: pre-line">{{ reservation.return_history }}</div>
-            </v-col>
-          </v-row>
-          <v-btn
-            v-if="canReturn()"
-            class="oc-cta"
-            color="primary"
-            variant="elevated"
-            :loading="loading"
-            @click="markAsReturned"
-          >
-            Mark as Returned
-          </v-btn>
-          <v-alert v-if="canAssignReplacement()" type="info" variant="tonal" class="mb-4">
-            {{ reservation.vehicle_name || "This vehicle" }} was returned
-            {{ displayWhen(reservation.return_datetime, "earlier") }}. Choose a different vehicle.
-          </v-alert>
-          <v-select
-            v-if="canAssignReplacement()"
-            v-model="replacementId"
-            class="mt-4"
-            :items="reservation.replacementVehicles || []"
-            item-title="name"
-            item-value="id"
-            label="Replacement vehicle"
-            density="comfortable"
+          <v-expansion-panel
+            v-for="row in reservations"
+            :key="row.reservation_id"
+            :value="row.reservation_id"
+            class="mb-3"
             rounded="lg"
-          />
-          <v-btn
-            v-if="canAssignReplacement()"
-            class="oc-cta mt-2"
-            color="primary"
-            variant="elevated"
-            :loading="loading"
-            @click="assignReplacement"
           >
-            Assign replacement
-          </v-btn>
-        </v-sheet>
+            <v-expansion-panel-title>
+              <div class="d-flex flex-wrap align-center justify-space-between ga-3 w-100 pr-4">
+                <div>
+                  <div class="text-subtitle-1">{{ row.vehicle_name || row.vehicle_id || "No vehicle" }}</div>
+                  <div class="text-body-2">
+                    Reservation {{ row.reservation_id }} · {{ row.requester_name || row.requester_id }}
+                  </div>
+                  <div class="text-body-2">{{ displayWhen(row.checkout_datetime, "Not checked out") }}</div>
+                </div>
+                <v-chip :color="statusColor(row.status)" size="small" variant="tonal" @click.stop>
+                  {{ row.status }}
+                </v-chip>
+              </div>
+            </v-expansion-panel-title>
+            <v-expansion-panel-text eager>
+              <v-sheet rounded="lg" border class="pa-4">
+                <v-row>
+                  <v-col cols="12" sm="6">
+                    <div class="text-caption text-medium-emphasis">Start</div>
+                    <div>{{ displayWhen(row.start_datetime, "") }}</div>
+                  </v-col>
+                  <v-col cols="12" sm="6">
+                    <div class="text-caption text-medium-emphasis">End</div>
+                    <div>{{ displayWhen(row.end_datetime, "") }}</div>
+                  </v-col>
+                  <v-col cols="12" sm="6">
+                    <div class="text-caption text-medium-emphasis">Checkout</div>
+                    <div>{{ displayWhen(row.checkout_datetime, "Not checked out") }}</div>
+                  </v-col>
+                  <v-col cols="12" sm="6">
+                    <div class="text-caption text-medium-emphasis">Return</div>
+                    <div>{{ displayWhen(row.return_datetime, "Not returned") }}</div>
+                  </v-col>
+                </v-row>
+              </v-sheet>
+              <v-sheet v-if="historyLines(row.return_history).length" rounded="lg" border class="pa-4 mt-4">
+                <div class="text-subtitle-2 mb-2">Return history</div>
+                <div
+                  v-for="(line, index) in historyLines(row.return_history)"
+                  :key="index"
+                  class="text-body-2"
+                  :class="{ 'mt-2': index > 0 }"
+                >
+                  {{ line }}
+                </div>
+              </v-sheet>
+              <div v-if="row.status === 'Checked Out'" class="d-flex flex-wrap align-center justify-space-between ga-4 mt-4">
+                <div class="text-body-2">{{ row.vehicle_name || "This vehicle" }} is checked out. Confirm it is back.</div>
+                <v-btn
+                  class="oc-cta"
+                  color="primary"
+                  variant="elevated"
+                  :loading="loading"
+                  @click.stop="returnListedTrip(row)"
+                >
+                  Mark as Returned
+                </v-btn>
+              </div>
+              <v-alert v-if="row.status === 'awaiting_vehicle'" type="info" variant="tonal" class="mt-4">
+                {{ row.vehicle_name || "This vehicle" }} was returned
+                {{ displayWhen(row.return_datetime, "earlier") }}. Choose a different vehicle.
+              </v-alert>
+              <v-select
+                v-if="row.status === 'awaiting_vehicle'"
+                v-model="replacementId"
+                class="mt-4"
+                :items="row.replacementVehicles || []"
+                item-title="name"
+                item-value="id"
+                label="Replacement vehicle"
+                density="comfortable"
+                rounded="lg"
+                @click.stop
+              />
+              <v-btn
+                v-if="row.status === 'awaiting_vehicle'"
+                class="oc-cta mt-2"
+                color="primary"
+                variant="elevated"
+                :loading="loading"
+                @click.stop="assignListedTrip(row)"
+              >
+                Assign replacement
+              </v-btn>
+            </v-expansion-panel-text>
+          </v-expansion-panel>
+        </v-expansion-panels>
       </v-card-text>
     </v-card>
   </v-container>
