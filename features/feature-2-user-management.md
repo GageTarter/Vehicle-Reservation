@@ -202,6 +202,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 ### [View: Account] — route name `account`
 *   Protected. The existing router guard sends a signed-out visitor to `login`
 *   Shows email and role as read-only. Role stays a `<v-chip>`
+*   **Switch to admin** when the signed-in role is not `admin`, and **Switch to user** when it is `admin`. The button calls `POST /vehicles/auth/role`, stores the response, updates the chip, and dispatches `user-logged-in`. A failed switch uses the page error alert, or **Could not change role.** when the server sends no message.
 *   Shows first name and last name
 *   Edit opens the name fields. Save submits the PUT. Cancel closes edit with no request
 *   Delete account asks for confirmation. Confirm sends DELETE. Cancel sends nothing.
@@ -212,6 +213,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 *   Keep the welcome message and role chip from Feature 1
 *   Add a My account action that routes to `account`
 *   Remove Sign out from home. It now lives on `account`, which is the move Feature 1 deferred
+*   Remove the role switch button from home. It now lives on `account`
 
 ### [View: User Management] — route name `users`
 *   Protected. A signed-out visitor goes to `login`. A `user` or `maintenance` account goes to `home`
@@ -263,6 +265,13 @@ Associations are wired in `backend/app/models/index.js`, not in controllers.
 *   **And** the returned `lName` is `Doe`
 *   **And** the returned `role` is `user`
 *   **And** the account page shows those values
+
+#### Scenario: Account button switches the displayed role
+*   **Given** I am signed in as a user and I am on the account page
+*   **When** I click **Switch to admin**
+*   **Then** the role chip shows `admin`
+*   **And** `localStorage` key `user` has `role` `admin`
+*   **And** the button label is **Switch to user**
 
 #### Scenario: Signed-out user opens account
 *   **Given** I have no session in `localStorage`
@@ -425,6 +434,7 @@ Each scenario above must map to at least one automated test.
 | Story | Scenario | Test file | Test name |
 |-------|----------|-----------|-----------|
 | US-2.1 | User views account | `backend/tests/account.test.js`, `frontend/tests/Account.test.js` | `User views account` |
+| US-2.1 | Account button switches the displayed role | `frontend/tests/Account.test.js` | `Account button switches the displayed role` |
 | US-2.1 | Signed-out user opens account | `frontend/tests/router.test.js` | `Signed-out user opens account` |
 | US-2.1 | Account request without a token | `backend/tests/account.test.js` | `Account request without a token` |
 | US-2.2 | User saves a new name | `backend/tests/account.test.js`, `frontend/tests/Account.test.js` | `User saves a new name` |
