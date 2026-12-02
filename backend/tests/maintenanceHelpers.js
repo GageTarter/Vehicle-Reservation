@@ -65,6 +65,10 @@ export function getRequests(app, token) {
   return request(app).get(MAINTENANCE_BASE).set(authHeader(token));
 }
 
+export function getReturnedVehicles(app, token) {
+  return request(app).get(`${MAINTENANCE_BASE}/returned-vehicles`).set(authHeader(token));
+}
+
 export function postRequest(app, token, payload) {
   return request(app).post(MAINTENANCE_BASE).set(authHeader(token)).send(payload);
 }

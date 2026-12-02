@@ -5,6 +5,10 @@ const maintenanceServices = {
     return apiClient.get("/vehicleapi/maintenance-requests");
   },
 
+  getReturnedVehicles() {
+    return apiClient.get("/vehicleapi/maintenance-requests/returned-vehicles");
+  },
+
   createRequest(payload) {
     return apiClient.post("/vehicleapi/maintenance-requests", payload);
   },

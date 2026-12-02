@@ -223,7 +223,7 @@ describe("Feature 14 — Vehicle Maintenance Management", () => {
 
       const { wrapper } = await mountView();
       await flushPromises();
-      await wrapper.findAll("button").find((btn) => btn.text() === "View")?.trigger("click");
+      await wrapper.find("[aria-label='View']").trigger("click");
       await flushPromises();
       const statusSelect = wrapper.findAllComponents({ name: "VSelect" }).at(-1);
       await statusSelect.setValue("In Progress");
@@ -248,7 +248,7 @@ describe("Feature 14 — Vehicle Maintenance Management", () => {
 
       const { wrapper } = await mountView();
       await flushPromises();
-      await wrapper.findAll("button").find((btn) => btn.text() === "View")?.trigger("click");
+      await wrapper.find("[aria-label='View']").trigger("click");
       await flushPromises();
       const statusSelect = wrapper.findAllComponents({ name: "VSelect" }).at(-1);
       await statusSelect.setValue("Completed");
@@ -268,7 +268,7 @@ describe("Feature 14 — Vehicle Maintenance Management", () => {
 
       const { wrapper } = await mountView();
       await flushPromises();
-      await wrapper.findAll("button").find((btn) => btn.text() === "View")?.trigger("click");
+      await wrapper.find("[aria-label='View']").trigger("click");
       await flushPromises();
       await wrapper.findAll("button").find((btn) => btn.text() === "Update Status")?.trigger("click");
       await flushPromises();
