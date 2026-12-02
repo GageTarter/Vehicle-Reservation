@@ -51,6 +51,23 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
       expect(res.body.reservation.reservation_id).toBe(reservation.id);
     });
 
+    it("Requestor checks out a reserved vehicle", async () => {
+      const requestor = await createUser({ role: "user" });
+      const vehicle = await createVehicle({ area_id: 1, name: "Van 4" });
+      const reservation = await createReservation({
+        requester_id: requestor.id,
+        vehicle_id: vehicle.id,
+        status: "reserved",
+      });
+      const token = await sessionTokenFor(requestor);
+
+      const res = await postCheckout(app, token, reservation.id);
+
+      expect(res.status).toBe(200);
+      expect(res.body.reservation.status).toBe("Checked Out");
+      expect(res.body.reservation.checkout_datetime).toBeTruthy();
+    });
+
     it("Requestor tries to check out a reservation without a vehicle", async () => {
       const requestor = await createUser({ role: "requestor" });
       const reservation = await createReservation({

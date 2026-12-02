@@ -27,7 +27,7 @@ function apiMessage(error, fallback) {
 function canCheckout() {
   return (
     isRequestor.value &&
-    reservation.value?.status === "Assigned" &&
+    ["Assigned", "reserved"].includes(reservation.value?.status) &&
     reservation.value?.vehicle_id
   );
 }
