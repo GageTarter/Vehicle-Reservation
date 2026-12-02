@@ -106,7 +106,7 @@ controller.checkout = async (req, res) => {
       return res.status(409).send({ message: "This reservation is already checked out." });
     }
 
-    if (reservation.status !== "Assigned") {
+    if (reservation.status !== "Assigned" && reservation.status !== "reserved") {
       return res.status(409).send({ message: "Only an assigned reservation can be checked out." });
     }
 
