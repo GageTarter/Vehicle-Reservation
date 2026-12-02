@@ -77,12 +77,13 @@
 - **FR-005**: Session lifetime MUST be **24 hours** from creation.
 - **FR-006**: Login MUST reuse a non-expired session for the same user when one already exists.
 - **FR-007**: That new user MUST get role `user`. The endpoint MUST ignore any `role` in the body.
-- **FR-008**: Admin accounts MUST be created only by a seed script that sets `role` to `admin` for a known Google email or `googleId`. There is no public promote endpoint. The admin signs in with that Google account.
+- **FR-008**: A seed script MUST be able to set `role` to `admin` for a known Google email or `googleId`. The admin signs in with that Google account. Sign-in MUST still ignore any `role` in the body.
 - **FR-009**: Every authenticated request MUST resolve to exactly one user via `req.user.id` from the session token, and MUST expose `req.user.role`.
 - **FR-010**: The backend MUST export a reusable `requireAdmin` middleware from `backend/app/authorization/authorization.js` that rejects non-admin callers with `403`.
 - **FR-011**: The success payload MUST still include `role`.
 - **FR-012**: Store `email` from the verified token.
 - **FR-013**: Reject the token when `email_verified` is not true, with `401` and no user row created.
+- **FR-014**: A signed-in user MUST be able to switch their own role from the home page. Stored role `admin` becomes `user`. Any other stored role becomes `admin`. The endpoint MUST ignore a `role` in the body. The response is `200` with the session payload, the updated `role`, and the same token.
 
 ---
 
@@ -119,7 +120,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 |------|-------------|
 | **Identity** | Every authenticated request resolves to one user through the Session row; `req.user = { id, role }` |
 | **Role source** | Role comes from the joined `users` row, never from the request body or a client header |
-| **Self-service writes** | The first Google sign-in creates only `user` accounts |
+| **Self-service writes** | The first Google sign-in creates only `user` accounts. A signed-in user may switch only their own role between `user` and `admin` |
 | **Cross-user rows** | No endpoint in this feature returns another user's profile or session |
 | **Role guard vs ownership** | Admin-only *collections* → `403` via `requireAdmin`. Another user's *row* → `404` (do not confirm existence). Later features follow this split. |
 | **Implementation** | `authenticate` and `requireAdmin` live in `backend/app/authorization/authorization.js` — controllers must not re-implement either check |
@@ -131,6 +132,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 | Method | Endpoint | Auth | Purpose |
 |--------|----------|------|---------|
 | `POST` | `/vehicles/auth/google` | No | Verify the Google ID token, create or reuse the user, return the session payload |
+| `POST` | `/vehicles/auth/role` | Yes | Switch the signed-in user's role between `user` and `admin` |
 | `POST` | `/vehicles/logout` | Yes | Invalidate the current session token |
 
 **Google Auth POST body:**
@@ -172,6 +174,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 *   Minimal protected landing page shown after a successful sign-in.
 *   Displays a welcome message using the user's first name.
 *   Displays the signed-in role as a `<v-chip>` so the admin/user distinction is demonstrable before later features add real screens.
+*   Feature 2 moves **Switch to admin** / **Switch to user** onto the account page. The button still calls `POST /vehicles/auth/role`, stores the response, and updates the role chip there. A failed switch renders the account page error alert.
 *   **Sign out** button on this page (standalone `v-btn`; moves into `MenuBar` when a later feature introduces app chrome).
 *   **No `MenuBar`** anywhere in Feature 1 — auth pages and this placeholder use a full-screen layout only.
 
@@ -340,6 +343,25 @@ Associations are wired in `backend/app/models/index.js`, not in controllers.
 *   **When** I send a request to a route wrapped in `requireAdmin`
 *   **Then** the request is allowed through to the controller
 
+#### Scenario: Signed-in user switches to admin
+*   **Given** I am signed in as a user
+*   **When** I POST `/vehicles/auth/role` with my session token and `{ "role": "user" }`
+*   **Then** the API returns `200` with `role` `admin` and the same token
+*   **And** the stored user role is `admin`
+
+#### Scenario: Signed-in admin switches to user
+*   **Given** I am signed in as an admin
+*   **When** I POST `/vehicles/auth/role` with my session token
+*   **Then** the API returns `200` with `role` `user`
+*   **And** the stored user role is `user`
+
+#### Scenario: Role switch without a token is rejected
+*   **Given** I have no session token
+*   **When** I POST `/vehicles/auth/role`
+*   **Then** the API returns `401` with `{ "message": "Unauthorized! No token provided." }`
+
+The home-page button scenario moved to Feature 2 (`Account button switches the displayed role`).
+
 ---
 
 ## Test Coverage Map
@@ -364,6 +386,9 @@ Each scenario above must map to at least one automated test.
 | US-1.6 | Seeded admin signs in with Google and receives the admin role | `backend/tests/auth.test.js` | `Seeded admin signs in with Google and receives the admin role` |
 | US-1.6 | User is rejected by the admin guard | `backend/tests/authenticate.test.js` | `User is rejected by the admin guard` |
 | US-1.6 | Admin passes the admin guard | `backend/tests/authenticate.test.js` | `Admin passes the admin guard` |
+| US-1.6 | Signed-in user switches to admin | `backend/tests/auth.test.js` | `Signed-in user switches to admin` |
+| US-1.6 | Signed-in admin switches to user | `backend/tests/auth.test.js` | `Signed-in admin switches to user` |
+| US-1.6 | Role switch without a token is rejected | `backend/tests/auth.test.js` | `Role switch without a token is rejected` |
 
 ---
 
@@ -387,12 +412,12 @@ Do not implement behavior not in this spec.
 
 ## Definition of Done
 
-*   [x] Backend and frontend implemented per this spec (**FR-001**–**FR-013** satisfied)
+*   [x] Backend and frontend implemented per this spec (**FR-001**–**FR-014** satisfied)
 *   [ ] **Success Criteria (SC-001**–**SC-004)** met
 *   [x] All mapped tests pass (`npm test`)
-*   [x] Test Coverage Map complete (16 scenarios, 16 matching `it` names)
+*   [x] Test Coverage Map complete (19 scenarios, 19 matching `it` names). The home role-switch button scenario moved to Feature 2.
 *   [x] `features/reference/data-model.md` updated — `users`, `sessions`
-*   [x] `features/reference/api.md` updated — `POST /vehicles/auth/google` and logout
+*   [x] `features/reference/api.md` updated — `POST /vehicles/auth/google`, role switch, and logout
 *   [x] `features/reference/behavior.md` updated — identity, session, access, validation, UI rules
 
 ---

@@ -4,9 +4,13 @@ import userModel from "./user.model.js";
 import sessionModel from "./session.model.js";
 import driverModel from "./driver.model.js";
 import destinationModel from "./destination.model.js";
+import areaModel from "./area.model.js";
 import reservationModel from "./reservation.model.js";
 import vehicleModel from "./vehicle.model.js";
 import vehicleIssueModel from "./vehicleIssue.model.js";
+import mileageLogModel from "./mileageLog.model.js";
+import serviceLogModel from "./serviceLog.model.js";
+import maintenanceRequestModel from "./maintenanceRequest.model.js";
 
 const db = {};
 db.Sequelize = Sequelize;
@@ -16,9 +20,13 @@ db.user = userModel(sequelize, Sequelize);
 db.session = sessionModel(sequelize, Sequelize);
 db.driver = driverModel(sequelize, Sequelize);
 db.destination = destinationModel(sequelize, Sequelize);
+db.area = areaModel(sequelize, Sequelize);
 db.vehicle = vehicleModel(sequelize, Sequelize);
 db.reservation = reservationModel(sequelize, Sequelize);
 db.vehicleIssue = vehicleIssueModel(sequelize, Sequelize);
+db.mileageLog = mileageLogModel(sequelize, Sequelize);
+db.serviceLog = serviceLogModel(sequelize, Sequelize);
+db.maintenanceRequest = maintenanceRequestModel(sequelize, Sequelize);
 
 const assoc = { constraints: false };
 
@@ -47,5 +55,17 @@ db.vehicleIssue.belongsTo(db.reservation, { foreignKey: "reservation_id", ...ass
 
 db.user.hasMany(db.vehicleIssue, { foreignKey: "reported_by", ...assoc });
 db.vehicleIssue.belongsTo(db.user, { foreignKey: "reported_by", ...assoc });
+
+db.vehicle.hasMany(db.mileageLog, { foreignKey: "vehicle_id", ...assoc });
+db.mileageLog.belongsTo(db.vehicle, { foreignKey: "vehicle_id", ...assoc });
+
+db.vehicle.hasMany(db.serviceLog, { foreignKey: "vehicle_id", ...assoc });
+db.serviceLog.belongsTo(db.vehicle, { foreignKey: "vehicle_id", ...assoc });
+
+db.vehicle.hasMany(db.maintenanceRequest, { foreignKey: "vehicle_id", ...assoc });
+db.maintenanceRequest.belongsTo(db.vehicle, { foreignKey: "vehicle_id", ...assoc });
+
+db.vehicleIssue.hasMany(db.maintenanceRequest, { foreignKey: "issue_id", ...assoc });
+db.maintenanceRequest.belongsTo(db.vehicleIssue, { foreignKey: "issue_id", ...assoc });
 
 export default db;

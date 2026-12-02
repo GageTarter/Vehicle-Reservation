@@ -8,6 +8,7 @@ import app from "../server.js";
 import db from "../app/models/index.js";
 import authConfig from "../app/config/auth.config.js";
 import { syncTestDatabase } from "./helpers.js";
+import { destinationFields } from "./catalogueFixtures.js";
 
 let sequence = 0;
 
@@ -31,14 +32,25 @@ async function createUserWithSession(role) {
   return { user, token };
 }
 
-async function createDriver(status = "approved") {
+async function createDriver(status = "Approved") {
   sequence += 1;
-  return db.driver.create({ name: `Driver ${sequence}`, status });
+  return db.driver.create({
+    name: `Driver ${sequence}`,
+    lastName: "Approved",
+    driverID: `DRV-${sequence}`,
+    licenseState: "OK",
+    licenseExp: "2027-09-23",
+    approvedDate: "2024-01-15",
+    area: "Athletics",
+    status,
+  });
 }
 
 async function createDestination() {
   sequence += 1;
-  return db.destination.create({ name: `City ${sequence}` });
+  return db.destination.create(
+    destinationFields({ stamp: String(sequence), name: `City ${sequence}` }),
+  );
 }
 
 function tripBody(driverId, destinationId, overrides = {}) {
@@ -97,7 +109,7 @@ describe("Feature 8 — Vehicle Reservation Requests", () => {
 
     it("Unapproved driver is rejected", async () => {
       const { token } = await createUserWithSession("user");
-      const driver = await createDriver("pending");
+      const driver = await createDriver("Pending");
       const destination = await createDestination();
 
       const response = await request(app)
@@ -111,8 +123,8 @@ describe("Feature 8 — Vehicle Reservation Requests", () => {
 
     it("Approved drivers and destinations are listed", async () => {
       const { token } = await createUserWithSession("user");
-      const approved = await createDriver("approved");
-      await createDriver("pending");
+      const approved = await createDriver("Approved");
+      await createDriver("Pending");
       const destination = await createDestination();
 
       const drivers = await request(app).get("/vehicles/drivers").set("Authorization", `Bearer ${token}`);
@@ -121,7 +133,7 @@ describe("Feature 8 — Vehicle Reservation Requests", () => {
         .set("Authorization", `Bearer ${token}`);
 
       expect(drivers.status).toBe(200);
-      expect(drivers.body).toEqual([{ id: approved.id, name: approved.name, status: "approved" }]);
+      expect(drivers.body).toEqual([{ id: approved.id, name: approved.name, status: "Approved" }]);
       expect(destinations.status).toBe(200);
       expect(destinations.body).toEqual([{ id: destination.id, name: destination.name }]);
     });

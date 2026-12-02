@@ -49,6 +49,18 @@ export default (sequelize, Sequelize) => {
         allowNull: true,
         field: "vehicle_id",
       },
+      checkout_datetime: {
+        type: Sequelize.DATE,
+        allowNull: true,
+      },
+      return_datetime: {
+        type: Sequelize.DATE,
+        allowNull: true,
+      },
+      preTripEmailSentAt: {
+        type: Sequelize.DATE,
+        allowNull: true,
+      },
     },
     {
       tableName: "reservations",
@@ -59,6 +71,12 @@ export default (sequelize, Sequelize) => {
         vehicle_id() {
           return this.getDataValue("vehicleId");
         },
+        start_datetime() {
+          return this.getDataValue("startAt");
+        },
+        end_datetime() {
+          return this.getDataValue("endAt");
+        },
       },
       setterMethods: {
         requester_id(value) {
@@ -66,6 +84,12 @@ export default (sequelize, Sequelize) => {
         },
         vehicle_id(value) {
           this.setDataValue("vehicleId", value);
+        },
+        start_datetime(value) {
+          this.setDataValue("startAt", value);
+        },
+        end_datetime(value) {
+          this.setDataValue("endAt", value);
         },
       },
     }

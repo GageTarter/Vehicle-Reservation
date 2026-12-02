@@ -1,17 +1,15 @@
 <script setup>
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import Utils from "../config/utils.js";
+import { isSystemAdmin } from "../config/roles.js";
 
 const router = useRouter();
 const user = ref(Utils.getStore("user"));
+const showAccountOnHome = computed(() => user.value && !isSystemAdmin(user.value));
 
 function openAccount() {
   router.push({ name: "account" });
-}
-
-function openRequests() {
-  router.push({ name: "requests" });
 }
 </script>
 
@@ -21,17 +19,15 @@ function openRequests() {
       <v-col cols="12" sm="8" md="6" class="text-center">
         <h1 class="text-h4 mb-4">Welcome, {{ user?.fName }}</h1>
         <v-chip color="primary" variant="tonal" class="mb-6">{{ user?.role }}</v-chip>
-        <p class="text-body-1 mb-6">Use the menu for Vehicles.</p>
-        <div class="d-flex justify-center ga-2">
-          <v-btn color="primary" variant="elevated" class="oc-cta" @click="openAccount">My account</v-btn>
-          <v-btn color="primary" variant="elevated" class="oc-cta" @click="openRequests">My Requests</v-btn>
+        <div>
           <v-btn
+            v-if="showAccountOnHome"
             color="primary"
-            variant="tonal"
+            variant="elevated"
             class="oc-cta"
-            @click="router.push({ name: 'vehicleIssueReporting' })"
+            @click="openAccount"
           >
-            Vehicle issues
+            My account
           </v-btn>
         </div>
       </v-col>

@@ -1,10 +1,13 @@
+import { Op, col, fn, where } from "sequelize";
 import db from "../models/index.js";
 import logger from "../config/logger.js";
 import { getAccessibleReservationOrNull } from "../authorization/reservationAccess.js";
+import { notifyStatusChange, sendDuePreTripNotices } from "../services/reservationMail.js";
 
 const Reservation = db.reservation;
 const Driver = db.driver;
 const Destination = db.destination;
+const Vehicle = db.vehicle;
 
 const exports = {};
 
@@ -22,6 +25,7 @@ function reservationPayload(row) {
     noteText: row.noteText,
     status: row.status,
     vehicleId: row.vehicleId,
+    preTripEmailSentAt: row.preTripEmailSentAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -63,7 +67,7 @@ async function readTrip(body) {
   const driverId = parsePositiveInt(body?.driverId);
   const driver = driverId ? await Driver.findByPk(driverId) : null;
 
-  if (!driver || driver.status !== "approved") {
+  if (!driver || String(driver.status ?? "").toLowerCase() !== "approved") {
     return { error: { status: 400, message: "Driver must be on the approved drivers list." } };
   }
 
@@ -123,6 +127,11 @@ function reservationId(req, res) {
 
 exports.findAll = async (req, res) => {
   const where = req.user.role === "admin" ? {} : { requestorUserId: req.user.id };
+
+  if (typeof req.query.status === "string" && req.query.status) {
+    where.status = req.query.status;
+  }
+
   const rows = await Reservation.findAll({
     where,
     order: [
@@ -165,6 +174,7 @@ exports.create = async (req, res) => {
       vehicleId: null,
     });
 
+    await notifyStatusChange(row);
     return res.status(201).send(reservationPayload(row));
   } catch (err) {
     logger.error(err.message);
@@ -204,9 +214,109 @@ exports.update = async (req, res) => {
   }
 };
 
+exports.assign = async (req, res) => {
+  if (!Object.prototype.hasOwnProperty.call(req.body ?? {}, "vehicleId")) {
+    return res.status(400).send({ message: "vehicleId is required." });
+  }
+
+  const id = reservationId(req, res);
+
+  if (id == null) {
+    return undefined;
+  }
+
+  const row = await getAccessibleReservationOrNull(req, id);
+
+  if (!row) {
+    return res.status(404).send({ message: `Reservation with id=${id} not found.` });
+  }
+
+  const previousStatus = row.status;
+
+  if (req.body.vehicleId === null) {
+    await row.update({ status: "awaiting_vehicle", vehicleId: null });
+    if (previousStatus !== "awaiting_vehicle") {
+      await notifyStatusChange(row);
+    }
+    return res.status(200).send(reservationPayload(row));
+  }
+
+  const vehicleId = Number(req.body.vehicleId);
+
+  if (!Number.isInteger(vehicleId)) {
+    return res.status(400).send({ message: "vehicleId must be a number or null." });
+  }
+
+  const vehicle = await Vehicle.findByPk(vehicleId);
+
+  if (!vehicle) {
+    return res.status(404).send({ message: `Vehicle with id=${vehicleId} not found.` });
+  }
+
+  const conflict = await Reservation.findOne({
+    where: {
+      vehicleId,
+      status: "reserved",
+      id: { [Op.ne]: row.id },
+      startAt: { [Op.lt]: row.endAt },
+      endAt: { [Op.gt]: row.startAt },
+    },
+  });
+
+  if (conflict) {
+    return res.status(409).send({ message: "Vehicle is not available for this time." });
+  }
+
+  await row.update({ status: "reserved", vehicleId });
+  if (previousStatus !== "reserved") {
+    await notifyStatusChange(row);
+  }
+  return res.status(200).send(reservationPayload(row));
+};
+
+exports.sendPreTripNotices = async (req, res) => {
+  const sent = await sendDuePreTripNotices(req.body?.now);
+  return res.status(200).send({ sent });
+};
+
+exports.calendar = async (req, res) => {
+  const weekStartRaw = req.query.weekStart;
+  const mondayMessage = { message: "weekStart must be a Monday (YYYY-MM-DD)." };
+
+  if (typeof weekStartRaw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(weekStartRaw)) {
+    return res.status(400).send(mondayMessage);
+  }
+
+  const [year, month, day] = weekStartRaw.split("-").map((part) => Number(part));
+  const weekStart = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    weekStart.getUTCFullYear() !== year ||
+    weekStart.getUTCMonth() !== month - 1 ||
+    weekStart.getUTCDate() !== day ||
+    weekStart.getUTCDay() !== 1
+  ) {
+    return res.status(400).send(mondayMessage);
+  }
+
+  const weekEnd = new Date(Date.UTC(year, month - 1, day + 7));
+  const rows = await Reservation.findAll({
+    where: {
+      startAt: { [Op.lt]: weekEnd },
+      endAt: { [Op.gt]: weekStart },
+    },
+    order: [
+      ["startAt", "ASC"],
+      ["id", "ASC"],
+    ],
+  });
+
+  return res.status(200).send(rows.map(reservationPayload));
+};
+
 exports.listDrivers = async (_req, res) => {
   const rows = await Driver.findAll({
-    where: { status: "approved" },
+    where: where(fn("LOWER", col("status")), "approved"),
     order: [["name", "ASC"]],
   });
 

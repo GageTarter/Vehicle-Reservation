@@ -1,9 +1,15 @@
 import routes from "./app/routes/index.js";
+import mileageServiceRoutes from "./app/routes/mileageService.routes.js";
 import issueRoutes from "./app/routes/issue.routes.js";
+import maintenanceRoutes from "./app/routes/maintenance.routes.js";
 import authRoutes from "./app/routes/auth.routes.js";
 import accountRoutes from "./app/routes/account.routes.js";
+import checkoutRoutes from "./app/routes/checkout.routes.js";
 import reservationRoutes from "./app/routes/reservation.routes.js";
 import vehicleRoutes from "./app/routes/vehicle.routes.js";
+import driverRoutes from "./app/routes/driver.routes.js";
+import destinationRoutes from "./app/routes/destination.routes.js";
+import areaRoutes from "./app/routes/area.routes.js";
 import express from "express";
 import cors from "cors";
 import morgan from "morgan";
@@ -65,12 +71,31 @@ const app = express();
 
 app.use(morgan("combined", { stream: logger.stream }));
 
+const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:8082")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error("Not allowed by CORS"));
+    },
+    credentials: true,
+  })
+);
+/*
 app.use(
   cors({
     origin: "http://localhost:8082",
     credentials: true,
   })
 );
+*/
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -79,9 +104,18 @@ app.use("/vehicles", authRoutes);
 app.use("/vehicles", accountRoutes);
 app.use("/vehicles", reservationRoutes);
 app.use("/fleets", vehicleRoutes);
+app.use("/driverapi", driverRoutes);
+app.use("/destinationapi", destinationRoutes);
+app.use("/areaapi", areaRoutes);
 app.use("/api", routes);
 app.use("/vehicleapi", issueRoutes);
 app.use("/api/vehicleapi", issueRoutes);
+app.use("/vehicleapi", maintenanceRoutes);
+app.use("/api/vehicleapi", maintenanceRoutes);
+app.use("/vehicleapi", mileageServiceRoutes);
+app.use("/api/vehicleapi", mileageServiceRoutes);
+app.use("/vehicleapi", checkoutRoutes);
+app.use("/api/vehicleapi", checkoutRoutes);
 
 const PORT = process.env.PORT || 3200;
 
