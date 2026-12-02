@@ -2,7 +2,7 @@
 
 **Feature ID:** 14  
 **Branch pattern:** `feature/14-vehicle-maintenance-management`  
-**Status:** Draft  
+**Status:** Ready  
 **Created:** 2026-10-29  
 **Input:** OC Vehicle Scheduling System requirements  
 **Depends on:** Feature 1 — User Authentication, Vehicle Management, Vehicle Issue Reporting  

@@ -2,7 +2,7 @@
 
 **Feature ID:** 12  
 **Branch pattern:** `feature/12-vehicle-checkout-return-management`  
-**Status:** Draft  
+**Status:** Ready  
 **Created:** 2026-10-25  
 **Input:** OC Vehicle Scheduling System requirements  
 **Depends on:** [Feature 1 — Google Authentication](feature-1-google-auth.md), [Feature 3 — Vehicle Management](feature-3-vehicle-management.md), [Feature 8 — Vehicle Reservation Requests](feature-8-vehicle-reservation-requests.md), [Feature 9 — Vehicle Assignment and Availability](feature-9-vehicle-assignment-and-availability.md)  

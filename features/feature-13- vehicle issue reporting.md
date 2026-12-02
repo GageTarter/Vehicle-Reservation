@@ -2,7 +2,7 @@
 
 **Feature ID:** 13  
 **Branch pattern:** `feature/13-vehicle-issue-reporting`  
-**Status:** Draft  
+**Status:** ready 
 **Created:** 2026-10-27  
 **Input:** OC Vehicle Scheduling System requirements  
 **Depends on:** [Feature 1 — Google Authentication](feature-1-google-auth.md), [Feature 3 — Vehicle Management](feature-3-vehicle-management.md), [Feature 8 — Vehicle Reservation Requests](feature-8-vehicle-reservation-requests.md), [Feature 9 — Vehicle Assignment and Availability](feature-9-vehicle-assignment-and-availability.md)  

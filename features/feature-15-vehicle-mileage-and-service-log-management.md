@@ -2,7 +2,7 @@
 
 **Feature ID:** 15  
 **Branch pattern:** `feature/15-vehicle-mileage-and-service-log-management`  
-**Status:** Draft  
+**Status:** Ready  
 **Created:** 2026-10-30  
 **Input:** OC Vehicle Scheduling System requirements  
 **Depends on:** [Feature 1 — Google Authentication](feature-1-google-auth.md), [Feature 3 — Vehicle Management](feature-3-vehicle-management.md), [Feature 14 — Vehicle Maintenance Management](feature-14-Vehicle%20Maintenance%20Management.md)  
