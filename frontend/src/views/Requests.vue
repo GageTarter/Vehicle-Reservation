@@ -30,6 +30,14 @@ const emptyForm = () => ({
   noteText: "",
 });
 
+const requestNotes = [
+  { type: "vehicle", text: "Need a larger vehicle" },
+  { type: "pickup", text: "Early pickup" },
+  { type: "return", text: "Late return" },
+  { type: "cargo", text: "Transporting equipment" },
+  { type: "route", text: "Multiple stops" },
+];
+
 const form = ref(emptyForm());
 const isRequestor = computed(() => Utils.getStore("user")?.role !== "admin");
 const isAdmin = computed(() => Utils.getStore("user")?.role === "admin");
@@ -101,6 +109,12 @@ function validate() {
   }
 
   return "";
+}
+
+function chooseNote(text) {
+  const match = requestNotes.find((note) => note.text === text);
+  form.value.noteType = match?.type || "";
+  form.value.noteText = text || "";
 }
 
 function payload() {
@@ -277,8 +291,15 @@ onMounted(async () => {
           <v-text-field v-model="form.startAt" label="Start" type="datetime-local" />
           <v-text-field v-model="form.endAt" label="End" type="datetime-local" />
           <v-text-field v-model="form.passengerCount" label="Number of people" type="number" />
-          <v-text-field v-model="form.noteType" label="Note type" />
-          <v-text-field v-model="form.noteText" label="Note" />
+          <v-select
+            :model-value="form.noteText"
+            :items="requestNotes"
+            item-title="text"
+            item-value="text"
+            label="Note"
+            clearable
+            @update:model-value="chooseNote"
+          />
         </v-card-text>
         <v-card-actions>
           <v-spacer />
