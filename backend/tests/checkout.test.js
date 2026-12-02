@@ -2,6 +2,7 @@
  * Feature 12 — Vehicle Checkout & Return Management
  * Spec: features/feature-12-vehicle checkout & return management.md
  */
+import request from "supertest";
 import app from "../server.js";
 import db from "../app/models/index.js";
 import { syncTestDatabase } from "./helpers.js";
@@ -153,6 +154,47 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
       const check = await getCheckoutReturn(app, areaToken, reservation.id);
       expect(check.body.reservation.status).toBe("Assigned");
       expect(check.body.reservation.return_datetime).toBeNull();
+    });
+
+    it("Requestor returns a checked-out vehicle that needs maintenance", async () => {
+      const { reservation, vehicle, requestor, token } = await assignedReservationWorld();
+      await postCheckout(app, token, reservation.id);
+      await db.vehicleIssue.create({
+        vehicle_id: vehicle.id,
+        reservation_id: reservation.id,
+        reported_by: requestor.id,
+        issue_type: "Maintenance Needed",
+        description: "Vehicle will not start.",
+        reported_date: new Date(),
+        status: "Open",
+      });
+
+      const returned = await postReturn(app, token, reservation.id);
+
+      expect(returned.status).toBe(200);
+      expect(returned.body.reservation.status).toBe("awaiting_vehicle");
+      expect(returned.body.reservation.vehicle_id).toBe(vehicle.id);
+      expect(returned.body.reservation.return_history).toContain("Maintenance Needed: Vehicle will not start.");
+
+      const areaAdmin = await createUser({ role: "area_admin", area_id: 1 });
+      const areaToken = await sessionTokenFor(areaAdmin);
+      const replacement = await createVehicle({ area_id: 1, name: "Van 9", userId: areaAdmin.id });
+      const sameVehicle = await request(app)
+        .put(`/vehicles/reservations/${reservation.id}/assignment`)
+        .set("Authorization", `Bearer ${areaToken}`)
+        .send({ vehicleId: vehicle.id });
+
+      expect(sameVehicle.status).toBe(409);
+
+      const assigned = await request(app)
+        .put(`/vehicles/reservations/${reservation.id}/assignment`)
+        .set("Authorization", `Bearer ${areaToken}`)
+        .send({ vehicleId: replacement.id });
+
+      expect(assigned.status).toBe(200);
+      expect(assigned.body.status).toBe("reserved");
+      expect(assigned.body.vehicleId).toBe(replacement.id);
+      expect(assigned.body.returnHistory).toContain("Maintenance Needed: Vehicle will not start.");
     });
 
     it("Requestor tries to mark a vehicle as returned", async () => {

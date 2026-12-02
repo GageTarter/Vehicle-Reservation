@@ -14,7 +14,7 @@ router.post(
   reservation.sendPreTripNotices,
 );
 router.get("/reservations/calendar", [authenticate, requireAdmin], reservation.calendar);
-router.put("/reservations/:id/assignment", [authenticate, requireAdmin], reservation.assign);
+router.put("/reservations/:id/assignment", [authenticate], reservation.assign);
 router.get("/reservations/:id", [authenticate], reservation.findOne);
 router.put("/reservations/:id", [authenticate], reservation.update);
 
