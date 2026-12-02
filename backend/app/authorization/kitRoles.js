@@ -53,3 +53,15 @@ export function canAccessVehicle(user, vehicle) {
 
   return false;
 }
+
+export function canMaintainVehicle(user, vehicle) {
+  if (!user || !vehicle) {
+    return false;
+  }
+
+  if (isSystemAdmin(user) || isMaintenance(user)) {
+    return true;
+  }
+
+  return isAreaAdmin(user) && vehicle.area_id === user.area_id;
+}
