@@ -8,6 +8,7 @@ import app from "../server.js";
 import db from "../app/models/index.js";
 import authConfig from "../app/config/auth.config.js";
 import { kitVehicleFields, syncTestDatabase } from "./helpers.js";
+import { destinationFields } from "./catalogueFixtures.js";
 
 let sequence = 0;
 
@@ -41,13 +42,15 @@ async function createDriver() {
     licenseExp: "2027-09-23",
     approvedDate: "2024-01-15",
     area: "Athletics",
-    status: "approved",
+    status: "Approved",
   });
 }
 
 async function createDestination() {
   sequence += 1;
-  return db.destination.create({ name: `City ${sequence}` });
+  return db.destination.create(
+    destinationFields({ stamp: String(sequence), name: `City ${sequence}` }),
+  );
 }
 
 async function createReservation(requestorUserId, overrides = {}) {

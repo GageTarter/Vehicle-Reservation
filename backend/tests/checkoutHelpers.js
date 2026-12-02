@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import db from "../app/models/index.js";
 import authConfig from "../app/config/auth.config.js";
 import { kitVehicleFields } from "./helpers.js";
+import { destinationFields } from "./catalogueFixtures.js";
 
 export const CHECKOUT_BASE = "/vehicleapi/reservations";
 
@@ -54,12 +55,15 @@ export async function createReservation(overrides = {}) {
         licenseExp: "2027-09-23",
         approvedDate: "2024-01-15",
         area: "Athletics",
-        status: "approved",
+        status: "Approved",
       })
     ).id;
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const destinationId =
     overrides.destinationId ??
-    (await db.destination.create({ name: `Checkout dest ${Date.now()}` })).id;
+    (await db.destination.create(
+      destinationFields({ stamp, name: `Checkout dest ${stamp}` }),
+    )).id;
 
   return db.reservation.create({
     status: "Assigned",

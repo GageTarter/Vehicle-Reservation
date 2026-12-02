@@ -55,7 +55,7 @@ const jane = {
   token: "session-token",
 };
 
-const textFields = ["name", "lastName", "driverID", "licenseState", "status"];
+const textFields = ["name", "lastName", "driverID", "licenseState"];
 const mounted = [];
 
 async function mountDrivers() {
@@ -113,6 +113,7 @@ async function fillDriver(overrides = {}) {
   form.licenseExp = values.licenseExp;
   form.approvedDate = values.approvedDate;
   form.area = values.area;
+  form.status = values.status;
 }
 
 async function submitAdd(overrides) {
@@ -316,18 +317,18 @@ describe("Feature 4 — Driver Management", () => {
     it("User edits a driver's information", async () => {
       driverServices.getAll
         .mockResolvedValueOnce({ data: [judah] })
-        .mockResolvedValue({ data: [{ ...judah, status: "Suspended" }] });
+        .mockResolvedValue({ data: [{ ...judah, status: "Denied" }] });
       driverServices.update.mockResolvedValue({ data: { message: "driver was updated successfully." } });
       const wrapper = await mountDrivers();
 
       await wrapper.get("[aria-label='Edit driver']").trigger("click");
       await flushPromises();
-      await plainTextInputs()[4].setValue("Suspended");
+      wrapper.vm.form.status = "Denied";
       await buttonByText("Save driver").trigger("click");
       await flushPromises();
 
-      expect(driverServices.update).toHaveBeenCalledWith(1, expect.objectContaining({ status: "Suspended", driverID: "CMSC-1113-01" }));
-      expect(wrapper.text()).toContain("Suspended");
+      expect(driverServices.update).toHaveBeenCalledWith(1, expect.objectContaining({ status: "Denied", driverID: "CMSC-1113-01" }));
+      expect(wrapper.text()).toContain("Denied");
       expect(dialogIsOpen("Edit driver")).toBe(false);
     });
 
@@ -403,15 +404,50 @@ describe("Drivers menu", () => {
     localStorage.clear();
   });
 
-  it("opens the drivers view from the menu", async () => {
+  it("opens the drivers view from the management menu", async () => {
+    Utils.setStore("user", { ...jane });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: "/", name: "home", component: { template: "<div>Home</div>" } },
+        { path: "/login", name: "login", component: { template: "<div>Login</div>" } },
+        { path: "/requests", name: "requests", component: { template: "<div>Requests</div>" } },
+        { path: "/checkout-return", name: "checkoutReturn", component: { template: "<div>Checkout</div>" } },
+        { path: "/request-servicing", name: "requestServicing", component: { template: "<div>Need</div>" } },
+        { path: "/calendar", name: "calendar", component: { template: "<div>Calendar</div>" } },
+        { path: "/drivers", name: "drivers", component: { template: "<div>Drivers page</div>" } },
+        { path: "/areas", name: "areas", component: { template: "<div>Areas</div>" } },
+        { path: "/vehicles", name: "vehicles", component: { template: "<div>Vehicles</div>" } },
+        { path: "/destinations", name: "destinations", component: { template: "<div>Destinations</div>" } },
+        { path: "/users", name: "users", component: { template: "<div>Users</div>" } },
+        { path: "/issues", name: "vehicleIssueReporting", component: { template: "<div>Issues</div>" } },
+        { path: "/maintenance", name: "vehicleMaintenance", component: { template: "<div>Maintenance</div>" } },
+        { path: "/mileage-service", name: "vehicleMileageService", component: { template: "<div>Mileage</div>" } },
+      ],
+    });
+    await router.push("/");
+    await router.isReady();
+    const Shell = { components: { MenuBar }, template: "<v-app><MenuBar /></v-app>" };
+    const wrapper = mount(Shell, { attachTo: document.body, global: { plugins: [vuetify, router] } });
+
+    await wrapper.get("[aria-label='Open management menu']").trigger("click");
+    await flushPromises();
+
+    const link = [...document.querySelectorAll("a")].find((item) => item.textContent.trim() === "Drivers");
+
+    expect(link.getAttribute("href")).toBe("/drivers");
+  });
+
+  it("hides Management from a signed-in user who is not an admin", async () => {
     Utils.setStore("user", { ...jane, role: "user" });
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
         { path: "/", name: "home", component: { template: "<div>Home</div>" } },
         { path: "/login", name: "login", component: { template: "<div>Login</div>" } },
+        { path: "/requests", name: "requests", component: { template: "<div>Requests</div>" } },
         { path: "/vehicles", name: "vehicles", component: { template: "<div>Vehicles</div>" } },
-        { path: "/drivers", name: "drivers", component: { template: "<div>Drivers page</div>" } },
+        { path: "/drivers", name: "drivers", component: { template: "<div>Drivers</div>" } },
       ],
     });
     await router.push("/");
@@ -419,8 +455,7 @@ describe("Drivers menu", () => {
     const Shell = { components: { MenuBar }, template: "<v-app><MenuBar /></v-app>" };
     const wrapper = mount(Shell, { global: { plugins: [vuetify, router] } });
 
-    const link = wrapper.findAll("a").find((item) => item.text() === "Drivers");
-
-    expect(link.attributes("href")).toBe("/drivers");
+    expect(wrapper.text()).not.toContain("Management");
+    expect(wrapper.find("[aria-label='Open management menu']").exists()).toBe(false);
   });
 });
