@@ -56,10 +56,28 @@ export async function createService(overrides = {}) {
   });
 }
 
+export function getMileageVehicles(app, token) {
+  return request(app).get("/vehicleapi/mileage-vehicles").set(authHeader(token));
+}
+
 export function getMileage(app, token, vehicleId) {
   return request(app)
     .get(`/vehicleapi/vehicles/${vehicleId}/mileage`)
     .set(authHeader(token));
+}
+
+export function patchMileage(app, token, id, payload) {
+  return request(app)
+    .patch(`/vehicleapi/mileage-logs/${id}`)
+    .set(authHeader(token))
+    .send(payload);
+}
+
+export function patchService(app, token, id, payload) {
+  return request(app)
+    .patch(`/vehicleapi/service-logs/${id}`)
+    .set(authHeader(token))
+    .send(payload);
 }
 
 export function postMileage(app, token, vehicleId, payload) {

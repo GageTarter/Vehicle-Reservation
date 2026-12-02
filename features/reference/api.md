@@ -457,7 +457,9 @@ Mounted at `/vehicleapi` (also `/api/vehicleapi` for the kit frontend). Every ro
 | `GET` | `/vehicleapi/vehicles/:id/service-logs` | List service records for a vehicle (newest first) |
 | `POST` | `/vehicleapi/vehicles/:id/service-logs` | Record a vehicle service |
 | `GET` | `/vehicleapi/mileage-logs/:id` | View one mileage record |
+| `PATCH` | `/vehicleapi/mileage-logs/:id` | Correct a mileage record |
 | `GET` | `/vehicleapi/service-logs/:id` | View one service record |
+| `PATCH` | `/vehicleapi/service-logs/:id` | Correct a service record |
 
 ### `POST /vehicleapi/vehicles/:id/mileage`
 
