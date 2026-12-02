@@ -1,6 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import Utils from "../config/utils.js";
+import { canReturnVehicle, isRequestor as roleIsRequestor } from "../config/roles.js";
+import checkoutServices from "../services/checkoutServices.js";
 import reservationServices from "../services/reservationServices.js";
 import vehicleServices from "../services/vehicleServices.js";
 
@@ -18,6 +20,12 @@ const reservations = ref([]);
 const drivers = ref([]);
 const destinations = ref([]);
 const vehicles = ref([]);
+const checkoutById = ref({});
+const returningId = ref(null);
+const returnNotice = ref({});
+const returnError = ref({});
+const user = computed(() => Utils.getStore("user"));
+const canMarkReturned = computed(() => canReturnVehicle(user.value));
 
 const emptyForm = () => ({
   partyName: "",
@@ -97,6 +105,97 @@ function vehicleLabel(row) {
 
 function destinationName(id) {
   return destinations.value.find((item) => item.id === id)?.name || `Destination ${id}`;
+}
+
+function historyLines(row) {
+  return String(row.returnHistory || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function onPanels(ids) {
+  (ids || []).forEach((id) => loadCheckout(id));
+}
+
+async function loadCheckout(id) {
+  const current = checkoutById.value[id];
+
+  if (!id || current?.loaded || current?.loading) {
+    return;
+  }
+
+  checkoutById.value = { ...checkoutById.value, [id]: { loading: true } };
+
+  try {
+    const response = await checkoutServices.getCheckoutReturn(id);
+    checkoutById.value = {
+      ...checkoutById.value,
+      [id]: { loaded: true, reservation: response.data?.reservation || response.data },
+    };
+  } catch {
+    checkoutById.value = { ...checkoutById.value, [id]: { loaded: true, reservation: null } };
+  }
+}
+
+function returnOffer(row) {
+  const detail = checkoutById.value[row.id]?.reservation;
+
+  if (!detail || detail.status !== "Checked Out") {
+    return null;
+  }
+
+  if (canMarkReturned.value) {
+    return {
+      label: "Mark as Returned",
+      text: `${vehicleLabel(row)} is checked out. Confirm it is back.`,
+    };
+  }
+
+  if (roleIsRequestor(user.value) && detail.maintenanceIssue) {
+    return {
+      label: "Return for maintenance",
+      text: `${vehicleLabel(row)} is not safe to drive. Return it so another vehicle can be assigned.`,
+    };
+  }
+
+  return null;
+}
+
+async function returnRow(row) {
+  returningId.value = row.id;
+  returnError.value = { ...returnError.value, [row.id]: "" };
+
+  try {
+    const response = await checkoutServices.returnVehicle(row.id);
+    const reservation = response.data?.reservation || {};
+    const index = reservations.value.findIndex((item) => item.id === row.id);
+
+    if (index >= 0) {
+      reservations.value[index] = {
+        ...reservations.value[index],
+        status: reservation.status || reservations.value[index].status,
+        returnDatetime: reservation.return_datetime ?? reservations.value[index].returnDatetime,
+        returnHistory: reservation.return_history ?? reservations.value[index].returnHistory,
+      };
+    }
+
+    checkoutById.value = {
+      ...checkoutById.value,
+      [row.id]: { loaded: true, reservation },
+    };
+    returnNotice.value = {
+      ...returnNotice.value,
+      [row.id]: response.data?.message || "Vehicle return recorded.",
+    };
+  } catch (err) {
+    returnError.value = {
+      ...returnError.value,
+      [row.id]: err.response?.data?.message || "Unable to record vehicle return.",
+    };
+  } finally {
+    returningId.value = null;
+  }
 }
 
 function openCreate() {
@@ -298,70 +397,105 @@ onMounted(async () => {
       No requests yet. Create your first request.
     </v-alert>
 
-    <v-card
-      v-for="row in reservations"
-      :key="row.id"
-      class="mb-4"
-      elevation="2"
-      rounded="lg"
-    >
-      <v-card-text>
-        <div class="d-flex flex-wrap align-start justify-space-between ga-4">
-          <div>
-            <div class="text-h6">{{ row.partyName || "Request" }}</div>
-            <div class="text-body-2">
-              Reservation {{ row.id }} · {{ destinationName(row.destinationId) }}
+    <v-expansion-panels multiple variant="accordion" @update:model-value="onPanels">
+      <v-expansion-panel
+        v-for="row in reservations"
+        :key="row.id"
+        :value="row.id"
+        class="mb-4"
+        elevation="2"
+        rounded="lg"
+      >
+        <v-expansion-panel-title>
+          <div class="d-flex flex-wrap align-center justify-space-between ga-4 w-100 pr-4">
+            <div>
+              <div class="text-h6">{{ row.partyName || "Request" }}</div>
+              <div class="text-body-2">
+                Reservation {{ row.id }} · {{ destinationName(row.destinationId) }}
+              </div>
             </div>
+            <v-chip :color="statusColor(row.status)" variant="tonal" @click.stop>
+              {{ statusLabel[row.status] || row.status }}
+            </v-chip>
           </div>
-          <v-chip :color="statusColor(row.status)" variant="tonal">
-            {{ statusLabel[row.status] || row.status }}
-          </v-chip>
-        </div>
+        </v-expansion-panel-title>
+        <v-expansion-panel-text eager>
+          <v-sheet rounded="lg" border class="pa-4">
+            <v-row>
+              <v-col cols="12" sm="6" md="3">
+                <div class="text-caption text-medium-emphasis">Vehicle</div>
+                <div class="text-body-1">{{ vehicleLabel(row) }}</div>
+              </v-col>
+              <v-col cols="12" sm="6" md="3">
+                <div class="text-caption text-medium-emphasis">People</div>
+                <div class="text-body-1">{{ row.passengerCount }} people</div>
+              </v-col>
+              <v-col cols="12" sm="6" md="3">
+                <div class="text-caption text-medium-emphasis">Start</div>
+                <div class="text-body-1">{{ displayWhen(row.startAt) }}</div>
+              </v-col>
+              <v-col cols="12" sm="6" md="3">
+                <div class="text-caption text-medium-emphasis">End</div>
+                <div class="text-body-1">{{ displayWhen(row.endAt) }}</div>
+              </v-col>
+              <v-col v-if="row.returnDatetime" cols="12" sm="6" md="3">
+                <div class="text-caption text-medium-emphasis">Returned</div>
+                <div class="text-body-1">{{ displayWhen(row.returnDatetime) }}</div>
+              </v-col>
+            </v-row>
+            <div v-if="row.noteText" class="text-body-2 mt-2">{{ row.noteText }}</div>
+          </v-sheet>
 
-        <v-row class="mt-2">
-          <v-col cols="12" sm="6" md="3">
-            <div class="text-caption text-medium-emphasis">Vehicle</div>
-            <div>{{ vehicleLabel(row) }}</div>
-          </v-col>
-          <v-col cols="12" sm="6" md="3">
-            <div class="text-caption text-medium-emphasis">People</div>
-            <div>{{ row.passengerCount }} people</div>
-          </v-col>
-          <v-col cols="12" sm="6" md="3">
-            <div class="text-caption text-medium-emphasis">Start</div>
-            <div>{{ displayWhen(row.startAt) }}</div>
-          </v-col>
-          <v-col cols="12" sm="6" md="3">
-            <div class="text-caption text-medium-emphasis">End</div>
-            <div>{{ displayWhen(row.endAt) }}</div>
-          </v-col>
-          <v-col v-if="row.returnDatetime" cols="12" sm="6" md="3">
-            <div class="text-caption text-medium-emphasis">Returned</div>
-            <div>{{ displayWhen(row.returnDatetime) }}</div>
-          </v-col>
-        </v-row>
+          <v-sheet v-if="historyLines(row).length" rounded="lg" border class="pa-4 mt-4">
+            <div class="text-subtitle-2 mb-2">Return history</div>
+            <div
+              v-for="(line, index) in historyLines(row)"
+              :key="index"
+              class="text-body-2"
+              :class="{ 'mt-2': index > 0 }"
+            >
+              {{ line }}
+            </div>
+          </v-sheet>
 
-        <div v-if="row.noteText" class="text-body-2 mt-2">{{ row.noteText }}</div>
-        <div v-if="row.returnHistory" class="mt-4">
-          <div class="text-caption text-medium-emphasis">Return history</div>
-          <div class="text-body-2" style="white-space: pre-line">{{ row.returnHistory }}</div>
-        </div>
+          <v-alert v-if="returnNotice[row.id]" type="success" variant="tonal" class="mt-4">
+            {{ returnNotice[row.id] }}
+          </v-alert>
+          <v-alert v-if="returnError[row.id]" type="error" variant="tonal" class="mt-4">
+            {{ returnError[row.id] }}
+          </v-alert>
 
-        <div class="d-flex flex-wrap align-center ga-2 mt-4">
+          <div
+            v-if="returnOffer(row)"
+            class="d-flex flex-wrap align-center justify-space-between ga-4 mt-4"
+          >
+            <div class="text-body-2">{{ returnOffer(row).text }}</div>
+            <v-btn
+              color="primary"
+              variant="elevated"
+              class="oc-cta"
+              :loading="returningId === row.id"
+              @click.stop="returnRow(row)"
+            >
+              {{ returnOffer(row).label }}
+            </v-btn>
+          </div>
+
+          <div class="d-flex flex-wrap align-center ga-2 mt-4">
           <v-btn
             v-if="isRequestor && row.status === 'requested'"
             icon="mdi-pencil"
             size="small"
             variant="text"
             aria-label="Edit request"
-            @click="openEdit(row)"
+            @click.stop="openEdit(row)"
           />
           <v-btn
             v-if="canReassign(row)"
             color="primary"
             variant="elevated"
             class="oc-cta"
-            @click="openAssign(row)"
+            @click.stop="openAssign(row)"
           >
             Assign vehicle
           </v-btn>
@@ -370,13 +504,14 @@ onMounted(async () => {
             color="secondary"
             variant="outlined"
             class="oc-cta"
-            @click="markAwaiting(row)"
+            @click.stop="markAwaiting(row)"
           >
             Mark awaiting vehicle
           </v-btn>
         </div>
-      </v-card-text>
-    </v-card>
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+    </v-expansion-panels>
 
     <v-dialog v-model="dialog" max-width="560">
       <v-card rounded="lg">
