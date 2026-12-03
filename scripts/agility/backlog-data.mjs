@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const rootDir = join(__dirname, "..", "..");
 
-export const DEFAULT_PROJECT = "Speckit App";
+export const DEFAULT_PROJECT = "T5 - Vehicles";
 
 const FEATURE_FILE_RE = /^feature-(\d+)-.+\.md$/i;
 
@@ -97,13 +97,20 @@ export function parseScenarios(content) {
   let current = null;
 
   for (const line of lines) {
+    if (line.trim() === "---" || /^## [^#]/.test(line)) {
+      if (current) {
+        scenarios.push(current);
+        current = null;
+      }
+      if (/^## [^#]/.test(line) && !line.startsWith("## Acceptance Criteria")) {
+        break;
+      }
+      continue;
+    }
+
     if (line.startsWith("### ") && !line.startsWith("#### ")) {
       const heading = line.slice(4).trim();
-      if (!heading.startsWith("US-") && !heading.startsWith("`") && !heading.startsWith("[")) {
-        section = heading;
-      } else {
-        section = heading;
-      }
+      section = heading;
       continue;
     }
 

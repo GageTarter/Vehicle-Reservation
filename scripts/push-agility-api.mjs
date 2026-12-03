@@ -327,6 +327,7 @@ function buildEpicPayload(feature, scopeRef) {
     AssetType: "Epic",
     Name: feature.epic.name,
     Description: feature.epic.description,
+    Reference: feature.epic.ref,
   };
 }
 
@@ -424,6 +425,10 @@ async function countAssetsInScope(assetType, scopeRef) {
   );
   if (!ok) {
     return -1;
+  }
+  const totalMatch = text.match(/\btotal=["'](\d+)["']/i);
+  if (totalMatch) {
+    return Number(totalMatch[1]);
   }
   return (text.match(/<Asset /g) || []).length;
 }
