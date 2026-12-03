@@ -1,9 +1,17 @@
 import db from "../models/index.js";
 import logger from "../config/logger.js";
+import {
+  canMaintainVehicle,
+  canManageMaintenance,
+} from "../authorization/kitRoles.js";
+import { UNSAFE_ISSUE_TYPES } from "../issues/issueTypes.js";
 
+const { Op } = db.Sequelize;
 const Vehicle = db.vehicle;
 const VehicleIssue = db.vehicleIssue;
 const MaintenanceRequest = db.maintenanceRequest;
+const Reservation = db.reservation;
+const RETURNED_STATUSES = ["Returned", "awaiting_vehicle"];
 
 const STATUSES = new Set(["Open", "In Progress", "Completed"]);
 
@@ -13,30 +21,11 @@ function toJson(request) {
   return {
     maintenance_request_id: request.maintenance_request_id,
     vehicle_id: request.vehicle_id,
+    vehicle_name: request.vehicle?.name || null,
     issue_id: request.issue_id ?? null,
     description: request.description,
     status: request.status,
   };
-}
-
-function isSystemAdmin(user) {
-  return user.role === "system_admin";
-}
-
-function canManageMaintenance(user) {
-  return ["maintenance", "area_admin", "system_admin"].includes(user.role);
-}
-
-function canAccessVehicle(user, vehicle) {
-  if (isSystemAdmin(user)) {
-    return true;
-  }
-
-  if (["maintenance", "area_admin"].includes(user.role)) {
-    return vehicle.area_id === user.area_id;
-  }
-
-  return false;
 }
 
 controller.findAll = async (req, res) => {
@@ -50,11 +39,85 @@ controller.findAll = async (req, res) => {
       order: [["maintenance_request_id", "ASC"]],
     });
 
-    const visible = requests.filter((request) => canAccessVehicle(req.user, request.vehicle));
+    const visible = requests.filter((request) => canMaintainVehicle(req.user, request.vehicle));
     return res.status(200).send(visible.map(toJson));
   } catch (error) {
     logger.error(`Failed to list maintenance requests: ${error.message}`);
     return res.status(500).send({ message: "Unable to load maintenance requests." });
+  }
+};
+
+controller.returnedVehicles = async (req, res) => {
+  try {
+    if (!canManageMaintenance(req.user)) {
+      return res.status(403).send({ message: "You cannot view returned vehicles." });
+    }
+
+    const reservations = await Reservation.findAll({
+      where: { status: { [Op.in]: RETURNED_STATUSES }, vehicleId: { [Op.not]: null } },
+      include: [{ model: Vehicle, required: true }],
+      order: [["id", "DESC"]],
+    });
+
+    const maintainedRequests = await MaintenanceRequest.findAll({
+      attributes: ["vehicle_id"],
+    });
+    const alreadyMaintained = new Set(maintainedRequests.map((request) => request.vehicle_id));
+    const seen = new Set();
+    const vehicles = [];
+
+    function addVehicle(vehicle, details) {
+      if (
+        !canMaintainVehicle(req.user, vehicle) ||
+        seen.has(vehicle.id) ||
+        alreadyMaintained.has(vehicle.id)
+      ) {
+        return;
+      }
+
+      seen.add(vehicle.id);
+      vehicles.push({
+        id: vehicle.id,
+        name: vehicle.name,
+        reservation_id: details.reservation_id ?? null,
+        reservation_status: details.reservation_status,
+        return_datetime: details.return_datetime ?? null,
+        return_history: details.return_history ?? null,
+        issue_id: details.issue_id ?? null,
+      });
+    }
+
+    for (const reservation of reservations) {
+      addVehicle(reservation.vehicle, {
+        reservation_id: reservation.id,
+        reservation_status: reservation.status,
+        return_datetime: reservation.return_datetime,
+        return_history: reservation.return_history,
+      });
+    }
+
+    const issues = await VehicleIssue.findAll({
+      where: {
+        status: { [Op.in]: ["Open", "In Progress", "Resolved"] },
+        issue_type: { [Op.in]: UNSAFE_ISSUE_TYPES },
+      },
+      include: [{ model: Vehicle, required: true }],
+      order: [["issue_id", "DESC"]],
+    });
+
+    for (const issue of issues) {
+      addVehicle(issue.vehicle, {
+        reservation_id: issue.reservation_id,
+        reservation_status: "unsafe_issue",
+        return_history: `${issue.issue_type}: ${issue.description}`,
+        issue_id: issue.issue_id,
+      });
+    }
+
+    return res.status(200).send(vehicles);
+  } catch (error) {
+    logger.error(`Failed to list returned vehicles: ${error.message}`);
+    return res.status(500).send({ message: "Unable to load returned vehicles." });
   }
 };
 
@@ -76,7 +139,7 @@ controller.findOne = async (req, res) => {
       });
     }
 
-    if (!canAccessVehicle(req.user, request.vehicle)) {
+    if (!canMaintainVehicle(req.user, request.vehicle)) {
       return res.status(403).send({
         message: "You cannot view maintenance requests outside your area.",
       });
@@ -113,7 +176,7 @@ controller.create = async (req, res) => {
       return res.status(404).send({ message: `Vehicle with id=${vehicleId} not found.` });
     }
 
-    if (!canAccessVehicle(req.user, vehicle)) {
+    if (!canMaintainVehicle(req.user, vehicle)) {
       return res.status(403).send({
         message: "You cannot create a maintenance request for this vehicle.",
       });
@@ -187,7 +250,7 @@ controller.updateStatus = async (req, res) => {
       });
     }
 
-    if (!canAccessVehicle(req.user, request.vehicle)) {
+    if (!canMaintainVehicle(req.user, request.vehicle)) {
       return res.status(403).send({
         message: "You cannot update maintenance requests outside your area.",
       });
@@ -219,7 +282,7 @@ controller.findByVehicle = async (req, res) => {
       return res.status(404).send({ message: `Vehicle with id=${vehicleId} not found.` });
     }
 
-    if (!canAccessVehicle(req.user, vehicle)) {
+    if (!canMaintainVehicle(req.user, vehicle)) {
       return res.status(403).send({
         message: "You cannot view maintenance for this vehicle.",
       });

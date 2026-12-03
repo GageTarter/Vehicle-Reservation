@@ -24,6 +24,7 @@ vi.mock("../src/services/authServices.js", () => ({
   default: {
     googleSignIn: vi.fn(),
     logoutUser: vi.fn(),
+    toggleRole: vi.fn(),
   },
 }));
 
@@ -84,6 +85,23 @@ describe("Feature 2 — User Management", () => {
       expect(wrapper.text()).toContain("Jane");
       expect(wrapper.text()).toContain("Doe");
       expect(wrapper.text()).toContain("user");
+    });
+
+    it("Account button switches the displayed role", async () => {
+      authServices.toggleRole.mockResolvedValue({
+        data: { ...jane, role: "admin" },
+      });
+      const { wrapper } = await mountShell("/account");
+
+      expect(wrapper.get(".v-chip").text()).toBe("user");
+
+      await button(wrapper, "Switch to admin")[0].trigger("click");
+      await flushPromises();
+
+      expect(authServices.toggleRole).toHaveBeenCalledOnce();
+      expect(wrapper.get(".v-chip").text()).toBe("admin");
+      expect(Utils.getStore("user").role).toBe("admin");
+      expect(wrapper.text()).toContain("Switch to user");
     });
   });
 

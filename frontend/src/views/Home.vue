@@ -1,72 +1,36 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import Utils from "../config/utils.js";
+import { isSystemAdmin } from "../config/roles.js";
 
 const router = useRouter();
-const user = computed(() => Utils.getStore("user"));
-const role = computed(() => user.value?.role || "");
+const user = ref(Utils.getStore("user"));
+const showAccountOnHome = computed(() => user.value && !isSystemAdmin(user.value));
 
-const canManageArea = computed(() =>
-  ["area_admin", "system_admin", "admin"].includes(role.value)
-);
-const canMaintain = computed(() =>
-  ["maintenance", "area_admin", "system_admin", "admin"].includes(role.value)
-);
+function openAccount() {
+  router.push({ name: "account" });
+}
 </script>
 
 <template>
-  <v-container class="py-10">
-    <h1 class="text-h4 mb-2">Vehicle Reservation</h1>
-    <p class="text-body-1 mb-6">
-      Open the tools available for your role.
-    </p>
-    <v-btn class="oc-cta mr-4 mb-2" color="primary" variant="elevated" @click="router.push({ name: 'checkoutReturn' })">
-      Checkout and Return
-    </v-btn>
-    <v-btn
-      class="oc-cta mr-4 mb-2"
-      color="primary"
-      variant="elevated"
-      @click="router.push({ name: 'vehicleIssueReporting' })"
-    >
-      Vehicle issues
-    </v-btn>
-    <v-btn
-      v-if="canMaintain"
-      class="oc-cta mr-4 mb-2"
-      color="primary"
-      variant="elevated"
-      @click="router.push({ name: 'vehicleMaintenance' })"
-    >
-      Vehicle maintenance
-    </v-btn>
-    <v-btn
-      v-if="canMaintain"
-      class="oc-cta mr-4 mb-2"
-      color="primary"
-      variant="elevated"
-      @click="router.push({ name: 'vehicleMileageService' })"
-    >
-      Mileage and service logs
-    </v-btn>
-    <v-btn
-      v-if="canManageArea"
-      class="oc-cta mr-4 mb-2"
-      color="primary"
-      variant="elevated"
-      @click="router.push({ name: 'areaInstructions' })"
-    >
-      Area instructions
-    </v-btn>
-    <v-btn
-      v-if="canManageArea"
-      class="oc-cta mb-2"
-      color="primary"
-      variant="elevated"
-      @click="router.push({ name: 'notificationHistory' })"
-    >
-      Notification history
-    </v-btn>
+  <v-container class="fill-height" fluid>
+    <v-row justify="center" align="center">
+      <v-col cols="12" sm="8" md="6" class="text-center">
+        <h1 class="text-h4 mb-4">Welcome, {{ user?.fName }}</h1>
+        <v-chip color="primary" variant="tonal" class="mb-6">{{ user?.role }}</v-chip>
+        <div>
+          <v-btn
+            v-if="showAccountOnHome"
+            color="primary"
+            variant="elevated"
+            class="oc-cta"
+            @click="openAccount"
+          >
+            My account
+          </v-btn>
+        </div>
+      </v-col>
+    </v-row>
   </v-container>
 </template>

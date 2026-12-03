@@ -1,11 +1,16 @@
 import routes from "./app/routes/index.js";
-import notificationRoutes from "./app/routes/notification.routes.js";
+import mileageServiceRoutes from "./app/routes/mileageService.routes.js";
+import issueRoutes from "./app/routes/issue.routes.js";
+import maintenanceRoutes from "./app/routes/maintenance.routes.js";
 import authRoutes from "./app/routes/auth.routes.js";
 import accountRoutes from "./app/routes/account.routes.js";
 import checkoutRoutes from "./app/routes/checkout.routes.js";
-import issueRoutes from "./app/routes/issue.routes.js";
-import maintenanceRoutes from "./app/routes/maintenance.routes.js";
-import mileageServiceRoutes from "./app/routes/mileageService.routes.js";
+import reservationRoutes from "./app/routes/reservation.routes.js";
+import vehicleRoutes from "./app/routes/vehicle.routes.js";
+import driverRoutes from "./app/routes/driver.routes.js";
+import destinationRoutes from "./app/routes/destination.routes.js";
+import areaRoutes from "./app/routes/area.routes.js";
+import notificationRoutes from "./app/routes/notification.routes.js";
 import express from "express";
 import cors from "cors";
 import morgan from "morgan";
@@ -20,40 +25,37 @@ const shouldAlterSchema =
 
 const syncOptions = shouldAlterSchema ? { alter: true } : {};
 
-async function dropTableForeignKeys(tableName) {
-  const [rows] = await db.sequelize.query(
-    `SELECT CONSTRAINT_NAME AS name
-     FROM information_schema.TABLE_CONSTRAINTS
-     WHERE TABLE_SCHEMA = DATABASE()
-       AND TABLE_NAME = ?
-       AND CONSTRAINT_TYPE = 'FOREIGN KEY'`,
-    { replacements: [tableName] }
-  );
+async function dropExtraUniqueIndexes() {
+  const [tables] = await db.sequelize.query("SHOW TABLES");
+  const hasUsers = tables.some((row) => Object.values(row)[0] === "users");
 
-  for (const row of rows) {
-    await db.sequelize.query(`ALTER TABLE \`${tableName}\` DROP FOREIGN KEY \`${row.name}\``);
+  if (!hasUsers) {
+    return;
   }
-}
 
-async function dropExtraUserUniqueIndexes() {
-  const [rows] = await db.sequelize.query(
-    `SELECT INDEX_NAME AS name
-     FROM information_schema.STATISTICS
-     WHERE TABLE_SCHEMA = DATABASE()
-       AND TABLE_NAME = 'users'
-       AND INDEX_NAME REGEXP '^(googleId|email)(_[0-9]+)?$'`
-  );
+  const [indexes] = await db.sequelize.query("SHOW INDEX FROM `users`");
+  const seen = new Set();
+  const extraName = /^(googleId|email)(_\d+)?$/;
 
-  for (const row of rows) {
-    await db.sequelize.query(`ALTER TABLE \`users\` DROP INDEX \`${row.name}\``);
+  for (const index of indexes) {
+    if (
+      index.Non_unique !== 0 ||
+      index.Key_name === "PRIMARY" ||
+      seen.has(index.Key_name) ||
+      !extraName.test(index.Key_name)
+    ) {
+      continue;
+    }
+
+    seen.add(index.Key_name);
+    await db.sequelize.query(`ALTER TABLE \`users\` DROP INDEX \`${index.Key_name}\``);
   }
 }
 
 if (process.env.NODE_ENV !== "test") {
   db.sequelize
     .query("SET FOREIGN_KEY_CHECKS = 0")
-    .then(() => dropTableForeignKeys("reservations"))
-    .then(() => dropExtraUserUniqueIndexes())
+    .then(() => dropExtraUniqueIndexes())
     .then(() => db.sequelize.sync(syncOptions))
     .then(() => db.sequelize.query("SET FOREIGN_KEY_CHECKS = 1"))
     .then(() => {
@@ -71,9 +73,20 @@ const app = express();
 
 app.use(morgan("combined", { stream: logger.stream }));
 
+const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:8082")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: "http://localhost:8082",
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error("Not allowed by CORS"));
+    },
     credentials: true,
   })
 );
@@ -83,11 +96,20 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use("/vehicles", authRoutes);
 app.use("/vehicles", accountRoutes);
-app.use("/vehicleapi", checkoutRoutes);
-app.use("/vehicleapi", issueRoutes);
-app.use("/vehicleapi", maintenanceRoutes);
-app.use("/vehicleapi", mileageServiceRoutes);
+app.use("/vehicles", reservationRoutes);
+app.use("/fleets", vehicleRoutes);
+app.use("/driverapi", driverRoutes);
+app.use("/destinationapi", destinationRoutes);
+app.use("/areaapi", areaRoutes);
 app.use("/api", routes);
+app.use("/vehicleapi", issueRoutes);
+app.use("/api/vehicleapi", issueRoutes);
+app.use("/vehicleapi", maintenanceRoutes);
+app.use("/api/vehicleapi", maintenanceRoutes);
+app.use("/vehicleapi", mileageServiceRoutes);
+app.use("/api/vehicleapi", mileageServiceRoutes);
+app.use("/vehicleapi", checkoutRoutes);
+app.use("/api/vehicleapi", checkoutRoutes);
 app.use("/vehicleapi", notificationRoutes);
 
 const PORT = process.env.PORT || 3200;

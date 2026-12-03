@@ -5,7 +5,7 @@ export default (sequelize, Sequelize) => {
       googleId: {
         type: Sequelize.STRING,
         allowNull: false,
-        unique: { name: "users_googleId_unique" },
+        unique: true,
       },
       fName: {
         type: Sequelize.STRING,
@@ -19,8 +19,8 @@ export default (sequelize, Sequelize) => {
       },
       email: {
         type: Sequelize.STRING,
-        allowNull: true,
-        unique: { name: "users_email_unique" },
+        allowNull: false,
+        unique: true,
       },
       role: {
         type: Sequelize.STRING(32),
@@ -35,7 +35,7 @@ export default (sequelize, Sequelize) => {
     {
       tableName: "users",
       timestamps: false,
-    }
+    },
   );
 
   return User;

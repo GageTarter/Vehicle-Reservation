@@ -2,6 +2,7 @@ import request from "supertest";
 import jwt from "jsonwebtoken";
 import db from "../app/models/index.js";
 import authConfig from "../app/config/auth.config.js";
+import { kitVehicleFields } from "./helpers.js";
 
 export function authHeader(token) {
   return { Authorization: `Bearer ${token}` };
@@ -36,11 +37,7 @@ export async function createUser(overrides = {}) {
 }
 
 export async function createVehicle(overrides = {}) {
-  return db.vehicle.create({
-    name: `Vehicle ${Date.now()}`,
-    area_id: 1,
-    ...overrides,
-  });
+  return db.vehicle.create(kitVehicleFields(overrides));
 }
 
 export async function createMileage(overrides = {}) {
@@ -59,10 +56,28 @@ export async function createService(overrides = {}) {
   });
 }
 
+export function getMileageVehicles(app, token) {
+  return request(app).get("/vehicleapi/mileage-vehicles").set(authHeader(token));
+}
+
 export function getMileage(app, token, vehicleId) {
   return request(app)
     .get(`/vehicleapi/vehicles/${vehicleId}/mileage`)
     .set(authHeader(token));
+}
+
+export function patchMileage(app, token, id, payload) {
+  return request(app)
+    .patch(`/vehicleapi/mileage-logs/${id}`)
+    .set(authHeader(token))
+    .send(payload);
+}
+
+export function patchService(app, token, id, payload) {
+  return request(app)
+    .patch(`/vehicleapi/service-logs/${id}`)
+    .set(authHeader(token))
+    .send(payload);
 }
 
 export function postMileage(app, token, vehicleId, payload) {

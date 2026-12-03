@@ -46,9 +46,9 @@ export function buildStatusChangeEmail(reservation) {
 
   return {
     to: user?.email,
-    subject: `Reservation ${reservation.reservation_id} status: ${reservation.status}`,
+    subject: `Reservation ${reservation.id} status: ${reservation.status}`,
     text: [
-      `Reservation ID: ${reservation.reservation_id}`,
+      `Reservation ID: ${reservation.id}`,
       `Requestor: ${requestorName(user)}`,
       `Status: ${reservation.status}`,
       `Assigned vehicle: ${vehicle?.name || "None"}`,
@@ -65,10 +65,10 @@ export function buildDayBeforeEmail(reservation, instructions) {
 
   return {
     to: user?.email,
-    subject: `Pickup and return instructions for reservation ${reservation.reservation_id}`,
+    subject: `Pickup and return instructions for reservation ${reservation.id}`,
     text: [
       `Requestor: ${requestorName(user)}`,
-      `Reservation ID: ${reservation.reservation_id}`,
+      `Reservation ID: ${reservation.id}`,
       `Assigned vehicle: ${vehicle?.name || "None"}`,
       `Start: ${formatDate(reservation.start_datetime)}`,
       `End: ${formatDate(reservation.end_datetime)}`,
@@ -96,7 +96,7 @@ export async function sendStatusChangeNotification(reservation) {
 
   await sendEmail(message);
   return recordNotification({
-    reservationId: reservation.reservation_id,
+    reservationId: reservation.id,
     recipientEmail: message.to,
     notificationType: STATUS_CHANGE,
   });
@@ -118,7 +118,7 @@ export async function sendDayBeforeNotification(reservation) {
     return { sent: false, reason: "no_vehicle" };
   }
 
-  if (await alreadySent(reservation.reservation_id, PICKUP_INSTRUCTIONS)) {
+  if (await alreadySent(reservation.id, PICKUP_INSTRUCTIONS)) {
     return { sent: false, reason: "duplicate" };
   }
 
@@ -134,7 +134,7 @@ export async function sendDayBeforeNotification(reservation) {
 
   await sendEmail(message);
   const record = await recordNotification({
-    reservationId: reservation.reservation_id,
+    reservationId: reservation.id,
     recipientEmail: message.to,
     notificationType: PICKUP_INSTRUCTIONS,
   });
@@ -157,7 +157,7 @@ export async function runDayBeforeNotifications(now = new Date()) {
     try {
       results.push(await sendDayBeforeNotification(reservation));
     } catch (error) {
-      logger.error(`Day-before email failed for reservation ${reservation.reservation_id}: ${error.message}`);
+      logger.error(`Day-before email failed for reservation ${reservation.id}: ${error.message}`);
       results.push({ sent: false, reason: "delivery_failure" });
     }
   }
@@ -175,12 +175,12 @@ export async function updateReservationStatus(reservation, nextStatus) {
   reservation.status = nextStatus;
   await reservation.save();
 
-  const reloaded = await loadReservation(reservation.reservation_id);
+  const reloaded = await loadReservation(reservation.id);
 
   try {
     await sendStatusChangeNotification(reloaded);
   } catch (error) {
-    logger.error(`Status-change email failed for reservation ${reservation.reservation_id}: ${error.message}`);
+    logger.error(`Status-change email failed for reservation ${reservation.id}: ${error.message}`);
     return { changed: true, reservation: reloaded, emailError: error.message };
   }
 

@@ -94,6 +94,22 @@ exports.googleAuth = async (req, res) => {
   }
 };
 
+exports.toggleRole = async (req, res) => {
+  const user = await User.findByPk(req.user.id);
+
+  if (!user) {
+    return res.status(401).send({ message: "Unauthorized! Invalid or expired token." });
+  }
+
+  const role = user.role === "admin" ? "user" : "admin";
+  await user.update({ role });
+
+  const header = req.headers.authorization || "";
+  const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
+
+  return res.status(200).send(sessionPayload(user, token));
+};
+
 exports.logout = async (req, res) => {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";

@@ -1,9 +1,61 @@
 import db from "../models/index.js";
+import { UNSAFE_ISSUE_TYPES } from "../issues/issueTypes.js";
 import logger from "../config/logger.js";
+import {
+  canMarkReturned,
+  isAreaAdmin,
+  isRequestor,
+  isSystemAdmin,
+} from "../authorization/kitRoles.js";
 
 const Reservation = db.reservation;
 const Vehicle = db.vehicle;
 const User = db.user;
+const Issue = db.vehicleIssue;
+const { Op } = db.Sequelize;
+
+async function hasOpenMaintenanceIssue(reservation) {
+  const vehicleId = reservation.vehicle_id ?? reservation.vehicleId;
+  const issue = await Issue.findOne({
+    where: {
+      issue_type: { [Op.in]: UNSAFE_ISSUE_TYPES },
+      status: "Open",
+      [Op.or]: [
+        { reservation_id: reservation.id },
+        ...(vehicleId ? [{ vehicle_id: vehicleId }] : []),
+      ],
+    },
+  });
+
+  return Boolean(issue);
+}
+
+function historyStamp(date) {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const pad = (part) => String(part).padStart(2, "0");
+
+  return `${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()} · ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+async function returnHistoryLine(reservation, returnedAt) {
+  const vehicleId = reservation.vehicle_id ?? reservation.vehicleId;
+  const issues = await Issue.findAll({
+    where: {
+      issue_type: { [Op.in]: UNSAFE_ISSUE_TYPES },
+      status: "Open",
+      [Op.or]: [
+        { reservation_id: reservation.id },
+        ...(vehicleId ? [{ vehicle_id: vehicleId }] : []),
+      ],
+    },
+    order: [["issue_id", "ASC"]],
+  });
+  const reasons = issues.map((issue) => `${issue.issue_type}: ${issue.description}`);
+  const vehicleName = reservation.vehicle?.name || (vehicleId ? `Vehicle ${vehicleId}` : "Vehicle");
+  const reason = reasons.length ? reasons.join("; ") : "Unsafe to drive";
+
+  return `${historyStamp(returnedAt)} — ${vehicleName} — ${reason}`;
+}
 
 const controller = {};
 
@@ -23,19 +75,8 @@ function toReservationJson(reservation) {
     end_datetime: reservation.end_datetime,
     checkout_datetime: reservation.checkout_datetime,
     return_datetime: reservation.return_datetime,
+    return_history: reservation.return_history ?? null,
   };
-}
-
-function isSystemAdmin(user) {
-  return user.role === "system_admin" || user.role === "admin";
-}
-
-function isAreaAdmin(user) {
-  return user.role === "area_admin";
-}
-
-function canManageReturn(user) {
-  return isSystemAdmin(user) || isAreaAdmin(user);
 }
 
 function canAccessReservation(user, reservation) {
@@ -47,7 +88,7 @@ function canAccessReservation(user, reservation) {
     return reservation.vehicle?.area_id === user.area_id;
   }
 
-  return reservation.requester_id === user.id;
+  return isRequestor(user) && reservation.requester_id === user.id;
 }
 
 async function loadReservation(id) {
@@ -77,7 +118,9 @@ controller.findOne = async (req, res) => {
       return res.status(403).send({ message: "You cannot access this reservation." });
     }
 
-    return res.status(200).send({ reservation: toReservationJson(reservation) });
+    const payload = toReservationJson(reservation);
+    payload.maintenanceIssue = await hasOpenMaintenanceIssue(reservation);
+    return res.status(200).send({ reservation: payload });
   } catch (error) {
     logger.error(`Failed to load checkout information: ${error.message}`);
     return res.status(500).send({ message: "Unable to load checkout information." });
@@ -112,7 +155,7 @@ controller.checkout = async (req, res) => {
       return res.status(409).send({ message: "This reservation is already checked out." });
     }
 
-    if (reservation.status !== "Assigned") {
+    if (reservation.status !== "Assigned" && reservation.status !== "reserved") {
       return res.status(409).send({ message: "Only an assigned reservation can be checked out." });
     }
 
@@ -132,14 +175,31 @@ controller.checkout = async (req, res) => {
   }
 };
 
+async function replacementVehicles(reservation) {
+  const areaId = reservation.vehicle?.area_id;
+
+  if (!areaId) {
+    return [];
+  }
+
+  const vehicles = await Vehicle.findAll({ where: { area_id: areaId }, order: [["name", "ASC"]] });
+  const openIssues = await Issue.findAll({
+    where: {
+      issue_type: { [Op.in]: UNSAFE_ISSUE_TYPES },
+      status: "Open",
+      vehicle_id: { [Op.in]: vehicles.map((vehicle) => vehicle.id) },
+    },
+  });
+  const blocked = new Set(openIssues.map((issue) => issue.vehicle_id));
+  const currentId = reservation.vehicle_id ?? reservation.vehicleId;
+
+  return vehicles
+    .filter((vehicle) => vehicle.id !== currentId && !blocked.has(vehicle.id))
+    .map((vehicle) => ({ id: vehicle.id, name: vehicle.name }));
+}
+
 controller.returnVehicle = async (req, res) => {
   try {
-    if (!canManageReturn(req.user)) {
-      return res.status(403).send({
-        message: "You are not allowed to mark a vehicle as returned.",
-      });
-    }
-
     const id = parseInt(req.params.id, 10);
 
     if (Number.isNaN(id)) {
@@ -166,6 +226,38 @@ controller.returnVehicle = async (req, res) => {
       });
     }
 
+    const maintenanceReturn =
+      isRequestor(req.user) &&
+      reservation.requester_id === req.user.id &&
+      (await hasOpenMaintenanceIssue(reservation));
+
+    if (!canMarkReturned(req.user) && !maintenanceReturn) {
+      return res.status(403).send({
+        message: "You are not allowed to mark a vehicle as returned.",
+      });
+    }
+
+    if (maintenanceReturn) {
+      const returnedAt = new Date();
+      const line = await returnHistoryLine(reservation, returnedAt);
+      const returnHistory = reservation.return_history
+        ? `${reservation.return_history}\n${line}`
+        : line;
+
+      await reservation.update({
+        status: "awaiting_vehicle",
+        return_datetime: returnedAt,
+        return_history: returnHistory,
+      });
+      const refreshed = await loadReservation(id);
+      const payload = toReservationJson(refreshed);
+      payload.replacementVehicles = await replacementVehicles(refreshed);
+      return res.status(200).send({
+        message: "Vehicle returned. The trip is back with the assigning area for a replacement.",
+        reservation: payload,
+      });
+    }
+
     await reservation.update({
       status: "Returned",
       return_datetime: new Date(),
@@ -183,7 +275,7 @@ controller.returnVehicle = async (req, res) => {
 
 controller.findStatus = async (req, res) => {
   try {
-    if (!canManageReturn(req.user)) {
+    if (!canMarkReturned(req.user)) {
       return res.status(403).send({
         message: "You are not allowed to view checkout and return statuses.",
       });
@@ -200,8 +292,17 @@ controller.findStatus = async (req, res) => {
     const visible = reservations.filter((reservation) =>
       canAccessReservation(req.user, reservation)
     );
+    const payload = [];
 
-    return res.status(200).send(visible.map(toReservationJson));
+    for (const reservation of visible) {
+      const json = toReservationJson(reservation);
+      if (reservation.status === "awaiting_vehicle") {
+        json.replacementVehicles = await replacementVehicles(reservation);
+      }
+      payload.push(json);
+    }
+
+    return res.status(200).send(payload);
   } catch (error) {
     logger.error(`Failed to list checkout statuses: ${error.message}`);
     return res.status(500).send({ message: "Unable to load checkout and return statuses." });

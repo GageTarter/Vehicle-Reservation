@@ -2,6 +2,8 @@ import request from "supertest";
 import jwt from "jsonwebtoken";
 import db from "../app/models/index.js";
 import authConfig from "../app/config/auth.config.js";
+import { kitVehicleFields } from "./helpers.js";
+import { destinationFields } from "./catalogueFixtures.js";
 
 export const ISSUES_BASE = "/vehicleapi/issues";
 
@@ -59,15 +61,39 @@ export async function createUser(overrides = {}) {
 }
 
 export async function createVehicle(overrides = {}) {
-  return persist("vehicle", {
-    name: `Vehicle ${Date.now()}`,
-    ...overrides,
-  });
+  return persist("vehicle", kitVehicleFields(overrides));
 }
 
 export async function createReservation(overrides = {}) {
+  const suffix = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const driverId =
+    overrides.driverId ??
+    (
+      await persist("driver", {
+        name: `Driver ${suffix}`,
+        lastName: "Approved",
+        driverID: `ISS-${suffix}`,
+        licenseState: "OK",
+        licenseExp: "2027-09-23",
+        approvedDate: "2024-01-15",
+        area: "Athletics",
+        status: "Approved",
+      })
+    ).id;
+  const destinationId =
+    overrides.destinationId ??
+    (await persist(
+      "destination",
+      destinationFields({ stamp: suffix, name: `City ${suffix}` }),
+    )).id;
+
   return persist("reservation", {
-    status: "Assigned",
+    status: "reserved",
+    driverId,
+    destinationId,
+    startAt: new Date("2026-11-17T09:00:00.000Z"),
+    endAt: new Date("2026-11-17T12:00:00.000Z"),
+    passengerCount: 2,
     ...overrides,
   });
 }
@@ -102,11 +128,19 @@ export function getIssue(app, token, id) {
   return request(app).get(`${ISSUES_BASE}/${id}`).set(authHeader(token));
 }
 
+export function patchIssue(app, token, id, payload) {
+  return request(app).patch(`${ISSUES_BASE}/${id}`).set(authHeader(token)).send(payload);
+}
+
 export function patchIssueStatus(app, token, id, status) {
   return request(app)
     .patch(`${ISSUES_BASE}/${id}/status`)
     .set(authHeader(token))
     .send({ status });
+}
+
+export function deleteIssue(app, token, id) {
+  return request(app).delete(`${ISSUES_BASE}/${id}`).set(authHeader(token));
 }
 
 export function getVehicleIssues(app, token, vehicleId) {

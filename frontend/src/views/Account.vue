@@ -15,6 +15,7 @@ const loading = ref(false);
 const saving = ref(false);
 const deleting = ref(false);
 const signingOut = ref(false);
+const switchingRole = ref(false);
 
 function serverMessage(error) {
   return error.response?.data?.message || "";
@@ -121,6 +122,22 @@ async function removeAccount() {
   }
 }
 
+async function toggleRole() {
+  switchingRole.value = true;
+  errorMessage.value = "";
+
+  try {
+    const response = await authServices.toggleRole();
+    Utils.setStore("user", response.data);
+    account.value = { ...account.value, role: response.data.role };
+    window.dispatchEvent(new Event("user-logged-in"));
+  } catch (error) {
+    errorMessage.value = serverMessage(error) || "Could not change role.";
+  } finally {
+    switchingRole.value = false;
+  }
+}
+
 async function signOut() {
   signingOut.value = true;
   errorMessage.value = "";
@@ -151,7 +168,12 @@ onMounted(loadAccount);
         <v-progress-circular v-if="loading" indeterminate color="primary" class="mb-4" />
         <template v-if="account && !editing">
           <p class="text-body-1 mb-2">{{ account.email }}</p>
-          <v-chip class="mb-4">{{ account.role }}</v-chip>
+          <div class="d-flex align-center ga-2 mb-4">
+            <v-chip>{{ account.role }}</v-chip>
+            <v-btn variant="outlined" :loading="switchingRole" @click="toggleRole">
+              {{ account.role === "admin" ? "Switch to user" : "Switch to admin" }}
+            </v-btn>
+          </div>
           <p class="text-body-1 mb-1">{{ account.fName }}</p>
           <p class="text-body-1 mb-6">{{ account.lName }}</p>
           <v-btn class="mb-6" variant="outlined" @click="startEdit">Edit</v-btn>

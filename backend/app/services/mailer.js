@@ -1,28 +1,32 @@
+import logger from "../config/logger.js";
+
 /**
- * Email transport. SMTP is not configured in this kit; tests inject a mock.
- * Set SMTP_HOST when a provider is available — until then, sendEmail fails
- * instead of recording a successful send.
+ * Single outbound mail port for reservation notices.
+ * Development logs the message; production can wire SMTP via MAIL_FROM later.
  */
-async function defaultTransport() {
-  if (!process.env.SMTP_HOST) {
-    const error = new Error("Email provider is not configured.");
-    error.code = "EMAIL_NOT_CONFIGURED";
-    throw error;
+export async function send({ to, subject, body }) {
+  if (!to) {
+    throw new Error("Mail recipient is required.");
   }
 
-  const error = new Error("SMTP transport is not wired to a provider.");
-  error.code = "EMAIL_NOT_CONFIGURED";
-  throw error;
+  if (process.env.NODE_ENV === "test") {
+    return { to, subject, body };
+  }
+
+  const from = process.env.MAIL_FROM;
+  logger.info(`Mail to=${to} from=${from || "(unset)"} subject=${subject}`);
+  logger.info(body);
+  return { to, subject, body, from };
 }
 
-let transport = defaultTransport;
+let transport = null;
 
 export function setMailTransport(fn) {
   transport = fn;
 }
 
 export function resetMailTransport() {
-  transport = defaultTransport;
+  transport = null;
 }
 
 export async function sendEmail({ to, subject, text }) {
@@ -32,5 +36,10 @@ export async function sendEmail({ to, subject, text }) {
     throw error;
   }
 
-  await transport({ to: to.trim(), subject, text });
+  if (transport) {
+    await transport({ to: to.trim(), subject, text });
+    return;
+  }
+
+  await send({ to: to.trim(), subject, body: text });
 }

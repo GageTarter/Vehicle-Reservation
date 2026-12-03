@@ -134,8 +134,8 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
       const details = wrapper.find("[data-testid='reservation-details']");
       expect(details.text()).toContain("Van 4");
       expect(details.text()).toContain("Assigned");
-      expect(details.text()).toContain("2026-11-05T09:00:00");
-      expect(details.text()).toContain("2026-11-05T17:00:00");
+      expect(details.text()).toContain("Nov 5, 2026 · 09:00");
+      expect(details.text()).toContain("Nov 5, 2026 · 17:00");
     });
 
     it("Requestor cannot view another user's reservation", async () => {
@@ -260,7 +260,7 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
       expect(list.text()).toContain("12");
       expect(list.text()).toContain("Van 4");
       expect(list.text()).toContain("Assigned");
-      expect(list.text()).toContain("2026-11-05T09:05:00");
+      expect(list.text()).toContain("Nov 5, 2026 · 09:05");
     });
 
     it("No reservations require checkout or return", async () => {

@@ -1,20 +1,31 @@
 /**
  * Feature 15 — Vehicle Mileage and Service Log Management
- * Spec: features/feature-15- Vehicle Mileage and Service Log Management
+ * Spec: features/feature-15-vehicle-mileage-and-service-log-management.md
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import VehicleMileageService from "../src/views/VehicleMileageService.vue";
 import Utils from "../src/config/utils.js";
 import mileageServiceServices from "../src/services/mileageServiceServices.js";
+import maintenanceServices from "../src/services/maintenanceServices.js";
 import { mountWithPlugins } from "./testUtils.js";
+
+vi.mock("../src/services/maintenanceServices.js", () => ({
+  default: {
+    getRequests: vi.fn(),
+    getVehicleMaintenance: vi.fn(),
+  },
+}));
 
 vi.mock("../src/services/mileageServiceServices.js", () => ({
   default: {
+    getVehicles: vi.fn(),
     getMileage: vi.fn(),
     createMileage: vi.fn(),
+    updateMileage: vi.fn(),
     getServiceLogs: vi.fn(),
     createServiceLog: vi.fn(),
+    updateServiceLog: vi.fn(),
   },
 }));
 
@@ -50,6 +61,9 @@ describe("Feature 15 — Vehicle Mileage and Service Log Management", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+    maintenanceServices.getRequests.mockResolvedValue({ data: [] });
+    maintenanceServices.getVehicleMaintenance.mockResolvedValue({ data: [] });
+    mileageServiceServices.getVehicles.mockResolvedValue({ data: [] });
     mileageServiceServices.getMileage.mockResolvedValue({ data: [] });
     mileageServiceServices.getServiceLogs.mockResolvedValue({ data: [] });
   });
@@ -122,6 +136,23 @@ describe("Feature 15 — Vehicle Mileage and Service Log Management", () => {
         "Mileage record created successfully."
       );
       expect(wrapper.find("[data-testid='mileage-list']").text()).toContain("45310");
+    });
+
+    it("Maintenance user records the same mileage twice", async () => {
+      setUser("maintenance");
+      mileageServiceServices.getMileage.mockResolvedValue({ data: [mileageRow] });
+
+      const { wrapper } = await mountView();
+      await viewRecords(wrapper);
+      await wrapper.find("#date-recorded").setValue("2026-11-05");
+      await wrapper.find("#current-mileage").setValue("45200");
+      await wrapper.findAll("button").find((btn) => btn.text() === "Record mileage")?.trigger("click");
+      await flushPromises();
+
+      expect(mileageServiceServices.createMileage).not.toHaveBeenCalled();
+      expect(wrapper.find("[data-testid='error-alert']").text()).toContain(
+        "This mileage record already exists."
+      );
     });
 
     it("Maintenance user submits a negative mileage value", async () => {
@@ -243,6 +274,23 @@ describe("Feature 15 — Vehicle Mileage and Service Log Management", () => {
       );
       expect(wrapper.find("[data-testid='service-list']").text()).toContain(
         "Replaced cabin filter"
+      );
+    });
+
+    it("Maintenance user records the same service twice", async () => {
+      setUser("maintenance");
+      mileageServiceServices.getServiceLogs.mockResolvedValue({ data: [serviceRow] });
+
+      const { wrapper } = await mountView();
+      await viewRecords(wrapper);
+      await wrapper.find("#service-date").setValue("2026-11-05");
+      await wrapper.find("#service-performed").setValue("Oil change and tire rotation");
+      await wrapper.findAll("button").find((btn) => btn.text() === "Record service")?.trigger("click");
+      await flushPromises();
+
+      expect(mileageServiceServices.createServiceLog).not.toHaveBeenCalled();
+      expect(wrapper.find("[data-testid='error-alert']").text()).toContain(
+        "This service record already exists."
       );
     });
 
