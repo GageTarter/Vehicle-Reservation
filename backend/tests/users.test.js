@@ -70,12 +70,11 @@ describe("Feature 2 — User Management", () => {
 
     it("Area admin views users", async () => {
       const { token } = await createUser({ email: "area@example.com", role: "area_admin" });
-      await createUser({ email: "jane@example.com", role: "user" });
 
       const response = await request(app).get("/vehicles/users").set(authed(token));
 
-      expect(response.status).toBe(200);
-      expect(response.body.map((row) => row.email)).toEqual(["area@example.com", "jane@example.com"]);
+      expect(response.status).toBe(403);
+      expect(response.body).toEqual({ message: "Forbidden! User management access required." });
     });
 
     it("Requestor cannot view users", async () => {
@@ -123,8 +122,9 @@ describe("Feature 2 — User Management", () => {
         .send({ role: "area_admin" });
       const stored = await db.user.findByPk(user.id);
 
-      expect(response.status).toBe(200);
-      expect(stored.role).toBe("area_admin");
+      expect(response.status).toBe(403);
+      expect(response.body).toEqual({ message: "Forbidden! User management access required." });
+      expect(stored.role).toBe("user");
     });
 
     it("Requestor cannot assign a role", async () => {

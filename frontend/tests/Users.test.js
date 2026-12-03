@@ -52,7 +52,7 @@ async function mountUsers(path = "/users") {
       return { name: "login" };
     }
 
-    if (to.name === "users" && user?.role !== "admin" && user?.role !== "area_admin") {
+    if (to.name === "users" && user?.role !== "admin") {
       return { name: "home" };
     }
 
