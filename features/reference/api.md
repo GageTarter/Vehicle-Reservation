@@ -9,13 +9,13 @@ Auth routes are mounted at `/vehicles`. The starter health check stays at `/api/
 | Method | Path | Auth | Purpose | Introduced |
 |--------|------|------|---------|------------|
 | `POST` | `/vehicles/auth/google` | No | Verify a Google ID token, create or reuse the user, return the session payload | Feature 1 |
-| `POST` | `/vehicles/auth/role` | Yes | Switch the signed-in user's role between `user` and `admin` | Feature 1 |
+| `POST` | `/vehicles/auth/role` | Yes | Advance the signed-in user's role one step: `user` → `admin` → `area_admin` → `maintenance` → `user` | Feature 1 |
 | `POST` | `/vehicles/logout` | Yes | Invalidate the current session token | Feature 1 |
 | `GET` | `/vehicles/me` | Yes | Return the signed-in user's account | Feature 2 |
 | `PUT` | `/vehicles/me` | Yes | Update `fName` and `lName` for the signed-in user | Feature 2 |
 | `DELETE` | `/vehicles/me` | Yes | Delete the signed-in user and that user's sessions | Feature 2 |
-| `GET` | `/vehicles/users` | `admin` or `area_admin` | List every user | Feature 2 |
-| `PUT` | `/vehicles/users/:id/role` | `admin` or `area_admin` | Set that user's one role | Feature 2 |
+| `GET` | `/vehicles/users` | `admin` | List every user | Feature 2 |
+| `PUT` | `/vehicles/users/:id/role` | `admin` | Set that user's one role | Feature 2 |
 | `GET` | `/vehicles/reservations` | Yes | List own reservations, or every reservation when `role` is `admin`. Optional `?status=` filter | Feature 8, Feature 9 |
 | `POST` | `/vehicles/reservations` | Yes | Create a request with `status` `requested` and `vehicleId` null | Feature 8 |
 | `GET` | `/vehicles/reservations/:id` | Yes | Fetch one reservation the caller may read | Feature 8 |
@@ -68,7 +68,7 @@ Success (flat JSON):
 
 Header: `Authorization: Bearer <token>`. No request body is required. A `role` in the body is ignored.
 
-`admin` is stored as `user`. Any other stored role is stored as `admin`. The token does not change.
+Each call stores the next role in `user` → `admin` → `area_admin` → `maintenance` → `user`. The token does not change.
 
 Success is the same session payload as Google sign-in, with the updated `role`.
 
@@ -134,34 +134,34 @@ Header: `Authorization: Bearer <token>`.
 
 ### `GET /vehicles/users`
 
-Header: `Authorization: Bearer <token>`. Caller must be `admin` or `area_admin`.
+Header: `Authorization: Bearer <token>`. Caller must be `admin`.
 
 Success (`200`): an array of the `GET /vehicles/me` account shape, ordered by `email` ascending.
 
 | Status | When |
 |--------|------|
 | `401` | Missing token: `{ "message": "Unauthorized! No token provided." }` |
-| `403` | Signed-in role is not `admin` or `area_admin`. Body: `{ "message": "Forbidden! User management access required." }` |
+| `403` | Signed-in role is not `admin`. Body: `{ "message": "Forbidden! User management access required." }` |
 
 ### `PUT /vehicles/users/:id/role`
 
-Header: `Authorization: Bearer <token>`. Caller must be `admin` or `area_admin`.
+Header: `Authorization: Bearer <token>`. Caller must be `admin`.
 
 Request:
 
 ```json
-{ "role": "maintenance" }
+{ "role": "area_admin", "area_id": 3 }
 ```
 
-`role` must be `user`, `admin`, `area_admin`, or `maintenance`. `email`, `googleId`, `fName`, and `lName` in the body are ignored.
+`role` must be `user`, `admin`, `area_admin`, or `maintenance`. `area_admin` requires `area_id` of an existing area. `user`, `admin`, and `maintenance` store `area_id` as null. `email`, `googleId`, `fName`, and `lName` in the body are ignored.
 
 Success (`200`): the account shape for that user.
 
 | Status | When |
 |--------|------|
-| `400` | `role` is missing or not one of the four values. Body: `{ "message": "Role must be user, admin, area_admin, or maintenance." }` |
+| `400` | `role` is missing or not one of the four values. Body: `{ "message": "Role must be user, admin, area_admin, or maintenance." }`. `area_admin` without a saved area. Body: `{ "message": "Choose an area for an area admin." }` |
 | `401` | Missing token: `{ "message": "Unauthorized! No token provided." }` |
-| `403` | Signed-in role is not `admin` or `area_admin`. Body: `{ "message": "Forbidden! User management access required." }` |
+| `403` | Signed-in role is not `admin`. Body: `{ "message": "Forbidden! User management access required." }` |
 | `404` | No user for `:id`. Body: `{ "message": "User with id=<id> not found." }` |
 
 ### `POST /vehicles/reservations` and `PUT /vehicles/reservations/:id`

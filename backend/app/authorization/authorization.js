@@ -40,7 +40,7 @@ export async function authenticate(req, res, next) {
 }
 
 export function requireUserManager(req, res, next) {
-  if (req.user?.role !== "admin" && req.user?.role !== "area_admin") {
+  if (req.user?.role !== "admin") {
     return res.status(403).send({ message: "Forbidden! User management access required." });
   }
 

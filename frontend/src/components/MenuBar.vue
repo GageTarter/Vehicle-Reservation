@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import Utils from "../config/utils.js";
+import accountServices from "../services/accountServices.js";
 import authServices from "../services/authServices.js";
 import {
   canManageMaintenance,
@@ -35,6 +36,30 @@ function refreshUser() {
   user.value = Utils.getStore("user");
 }
 
+async function loadArea() {
+  if (!Utils.getStore("user")) {
+    return;
+  }
+
+  try {
+    const response = await accountServices.getAccount();
+    const stored = Utils.getStore("user");
+
+    if (!stored) {
+      return;
+    }
+
+    Utils.setStore("user", {
+      ...stored,
+      area_id: response.data.area_id ?? null,
+      areaName: response.data.areaName ?? null,
+    });
+    refreshUser();
+  } catch {
+    refreshUser();
+  }
+}
+
 function goHome() {
   router.push({ name: "home" });
 }
@@ -58,6 +83,7 @@ async function signOut() {
 onMounted(() => {
   window.addEventListener("user-logged-in", refreshUser);
   window.addEventListener("user-logged-out", refreshUser);
+  loadArea();
 });
 
 onUnmounted(() => {
@@ -164,6 +190,7 @@ onUnmounted(() => {
         <v-card-text>
           <p class="text-body-1">{{ user.fName }} {{ user.lName }}</p>
           <p class="text-body-2">{{ user.email }}</p>
+          <p v-if="user.areaName" class="text-body-2">{{ user.areaName }}</p>
         </v-card-text>
         <v-divider />
         <v-list>
