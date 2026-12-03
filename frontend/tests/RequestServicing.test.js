@@ -14,6 +14,7 @@ vi.mock("../src/services/reservationServices.js", () => ({
   default: {
     list: vi.fn(),
     assign: vi.fn(),
+    sendPreTripNotices: vi.fn(),
   },
 }));
 
@@ -46,6 +47,32 @@ describe("Feature 9 — Vehicle Assignment and Availability", () => {
 
       expect(document.body.textContent).toContain("No requests need a vehicle.");
       expect(reservationServices.list).toHaveBeenCalledWith({ status: "awaiting_vehicle" });
+      wrapper.unmount();
+    });
+  });
+
+  describe("Feature 10 — Send pickup notices message", () => {
+    async function clickSend(sent) {
+      reservationServices.list.mockResolvedValue({ data: [] });
+      reservationServices.sendPreTripNotices.mockResolvedValue({ data: { sent } });
+      const { wrapper } = await mountWithPlugins(RequestServicing, { attachTo: document.body });
+      await flushPromises();
+
+      const button = wrapper.findAll("button").find((b) => b.text().includes("Send pickup notices"));
+      await button.trigger("click");
+      await flushPromises();
+      return wrapper;
+    }
+
+    it.each([
+      [0, "Sent 0 pickup notices."],
+      [1, "Sent 1 pickup notice."],
+      [2, "Sent 2 pickup notices."],
+    ])("shows the correct message when %i notices are sent", async (sent, message) => {
+      const wrapper = await clickSend(sent);
+
+      expect(reservationServices.sendPreTripNotices).toHaveBeenCalledTimes(1);
+      expect(document.body.textContent).toContain(message);
       wrapper.unmount();
     });
   });

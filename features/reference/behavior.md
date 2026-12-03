@@ -59,7 +59,7 @@ They do **not** authorize new scope — implement only from `features/feature-*.
 | Every reservation status change emails the requestor once with subject **Reservation status updated**. | `mailer.send` via create/assign | Feature 10 |
 | Re-assigning a vehicle without changing `status` does not send another status email. | Assignment when already `reserved` | Feature 10 |
 | Admins can send day-before pickup emails for `reserved` trips starting tomorrow (UTC). Each trip is emailed at most once (`preTripEmailSentAt`). | `POST /vehicles/reservations/pre-trip-notices` | Feature 10 |
-| **Need Vehicle** includes **Send pickup notices**, which shows `Sent <n> pickup notices.` | `RequestServicing.vue` | Feature 10 |
+| **Need Vehicle** includes **Send pickup notices**, which shows `Sent <n> pickup notices.` (`Sent 1 pickup notice.` for one) | `RequestServicing.vue` | Feature 10 |
 | Admins can open a Monday-start UTC **Weekly calendar** of overlapping reservations with status and vehicle. Requestors get `403` / are redirected home. | `GET /vehicles/reservations/calendar`, route `calendar` | Feature 11 |
 | A requestor (`user` / `requestor`) can create, view, edit, and delete their own vehicle issues. Deleting an issue also deletes maintenance requests linked to it. Area/system admins update status only. | `/vehicleapi/issues` | Feature 13 |
 | Maintenance, area admin, and system admin may manage maintenance requests for vehicles in their area. | `/vehicleapi/maintenance-requests` | Feature 14 |
