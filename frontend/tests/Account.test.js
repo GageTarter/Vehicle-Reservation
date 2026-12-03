@@ -78,10 +78,7 @@ describe("Feature 2 — User Management", () => {
 
   describe("US-2.1 — View my account", () => {
     it("User views account", async () => {
-      const { wrapper } = await mountShell("/");
-
-      await button(wrapper, "My account")[0].trigger("click");
-      await flushPromises();
+      const { wrapper } = await mountShell("/account");
 
       expect(accountServices.getAccount).toHaveBeenCalled();
       expect(wrapper.text()).toContain("jane@example.com");

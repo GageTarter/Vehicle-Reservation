@@ -51,11 +51,26 @@ async function loadAccount() {
   loading.value = true;
   errorMessage.value = "";
 
+  const stored = Utils.getStore("user");
+  if (stored) {
+    account.value = {
+      userId: stored.userId,
+      email: stored.email,
+      fName: stored.fName,
+      lName: stored.lName,
+      role: stored.role,
+    };
+  }
+
   try {
     const response = await accountServices.getAccount();
     account.value = response.data;
+    storeAccount(response.data);
+    window.dispatchEvent(new CustomEvent("user-logged-in"));
   } catch (error) {
-    errorMessage.value = serverMessage(error);
+    if (!account.value) {
+      errorMessage.value = serverMessage(error) || "Unable to load account.";
+    }
   } finally {
     loading.value = false;
   }
@@ -107,6 +122,7 @@ async function removeAccount() {
   try {
     await accountServices.deleteAccount();
     Utils.removeItem("user");
+    window.dispatchEvent(new CustomEvent("user-logged-out"));
     await router.push({ name: "login" });
   } catch (error) {
     errorMessage.value = serverMessage(error);
@@ -137,12 +153,13 @@ async function signOut() {
 
   try {
     await authServices.logoutUser();
-    Utils.removeItem("user");
-    await router.push({ name: "login" });
-  } catch (error) {
-    errorMessage.value = serverMessage(error);
+  } catch {
+    // Clear the browser session even if logout already expired.
   } finally {
+    Utils.removeItem("user");
+    window.dispatchEvent(new CustomEvent("user-logged-out"));
     signingOut.value = false;
+    await router.push({ name: "login" });
   }
 }
 
@@ -150,8 +167,8 @@ onMounted(loadAccount);
 </script>
 
 <template>
-  <v-container class="fill-height" fluid>
-    <v-row justify="center" align="center">
+  <v-container class="py-10">
+    <v-row>
       <v-col cols="12" sm="8" md="6">
         <h1 class="text-h4 mb-4">My account</h1>
         <v-alert v-if="errorMessage" type="error" density="compact" class="mb-4">

@@ -9,6 +9,7 @@ const send = jest.fn(async (payload) => payload);
 
 jest.unstable_mockModule("../app/services/mailer.js", () => ({
   send,
+  sendEmail: jest.fn(async ({ to, subject, text }) => send({ to, subject, body: text })),
 }));
 
 const { default: request } = await import("supertest");

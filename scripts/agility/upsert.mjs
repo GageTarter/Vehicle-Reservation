@@ -19,6 +19,7 @@ function buildStoryCreatePayload(scopeRef, epicOid, story) {
 }
 
 function buildTestCreatePayload(_scopeRef, storyOid, test) {
+  // Test.Scope is read-only; scope is inherited from the parent Story.
   return {
     AssetType: "Test",
     Name: test.name,

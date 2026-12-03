@@ -423,6 +423,17 @@ describe("Drivers menu", () => {
         { path: "/issues", name: "vehicleIssueReporting", component: { template: "<div>Issues</div>" } },
         { path: "/maintenance", name: "vehicleMaintenance", component: { template: "<div>Maintenance</div>" } },
         { path: "/mileage-service", name: "vehicleMileageService", component: { template: "<div>Mileage</div>" } },
+        { path: "/emails", name: "emails", component: { template: "<div>Emails</div>" } },
+        {
+          path: "/area-instructions",
+          name: "areaInstructions",
+          component: { template: "<div>Instructions</div>" },
+        },
+        {
+          path: "/notification-history",
+          name: "notificationHistory",
+          component: { template: "<div>History</div>" },
+        },
       ],
     });
     await router.push("/");
@@ -446,8 +457,10 @@ describe("Drivers menu", () => {
         { path: "/", name: "home", component: { template: "<div>Home</div>" } },
         { path: "/login", name: "login", component: { template: "<div>Login</div>" } },
         { path: "/requests", name: "requests", component: { template: "<div>Requests</div>" } },
+        { path: "/checkout-return", name: "checkoutReturn", component: { template: "<div>Checkout</div>" } },
         { path: "/vehicles", name: "vehicles", component: { template: "<div>Vehicles</div>" } },
         { path: "/drivers", name: "drivers", component: { template: "<div>Drivers</div>" } },
+        { path: "/emails", name: "emails", component: { template: "<div>Emails</div>" } },
       ],
     });
     await router.push("/");

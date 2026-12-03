@@ -10,11 +10,13 @@ import vehicleRoutes from "./app/routes/vehicle.routes.js";
 import driverRoutes from "./app/routes/driver.routes.js";
 import destinationRoutes from "./app/routes/destination.routes.js";
 import areaRoutes from "./app/routes/area.routes.js";
+import notificationRoutes from "./app/routes/notification.routes.js";
 import express from "express";
 import cors from "cors";
 import morgan from "morgan";
 import db from "./app/models/index.js";
 import logger from "./app/config/logger.js";
+import { runDayBeforeNotifications } from "./app/services/notificationService.js";
 
 const shouldAlterSchema =
   process.env.SEQUELIZE_SYNC_ALTER === "true" ||
@@ -23,31 +25,36 @@ const shouldAlterSchema =
 
 const syncOptions = shouldAlterSchema ? { alter: true } : {};
 
-async function dropExtraUniqueIndexes() {
+async function dropNumberedUniqueIndexes(table, namePattern) {
   const [tables] = await db.sequelize.query("SHOW TABLES");
-  const hasUsers = tables.some((row) => Object.values(row)[0] === "users");
+  const hasTable = tables.some((row) => Object.values(row)[0] === table);
 
-  if (!hasUsers) {
+  if (!hasTable) {
     return;
   }
 
-  const [indexes] = await db.sequelize.query("SHOW INDEX FROM `users`");
+  const [indexes] = await db.sequelize.query(`SHOW INDEX FROM \`${table}\``);
   const seen = new Set();
-  const extraName = /^(googleId|email)(_\d+)?$/;
 
   for (const index of indexes) {
     if (
       index.Non_unique !== 0 ||
       index.Key_name === "PRIMARY" ||
       seen.has(index.Key_name) ||
-      !extraName.test(index.Key_name)
+      !namePattern.test(index.Key_name)
     ) {
       continue;
     }
 
     seen.add(index.Key_name);
-    await db.sequelize.query(`ALTER TABLE \`users\` DROP INDEX \`${index.Key_name}\``);
+    await db.sequelize.query(`ALTER TABLE \`${table}\` DROP INDEX \`${index.Key_name}\``);
   }
+}
+
+async function dropExtraUniqueIndexes() {
+  await dropNumberedUniqueIndexes("users", /^(googleId|email)(_\d+)?$/);
+  await dropNumberedUniqueIndexes("destinations", /^(name)_\d+$/);
+  await dropNumberedUniqueIndexes("areas", /^(name|areas_name)_\d+$/);
 }
 
 if (process.env.NODE_ENV !== "test") {
@@ -88,14 +95,6 @@ app.use(
     credentials: true,
   })
 );
-/*
-app.use(
-  cors({
-    origin: "http://localhost:8082",
-    credentials: true,
-  })
-);
-*/
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -116,6 +115,7 @@ app.use("/vehicleapi", mileageServiceRoutes);
 app.use("/api/vehicleapi", mileageServiceRoutes);
 app.use("/vehicleapi", checkoutRoutes);
 app.use("/api/vehicleapi", checkoutRoutes);
+app.use("/vehicleapi", notificationRoutes);
 
 const PORT = process.env.PORT || 3200;
 
@@ -123,6 +123,13 @@ if (process.env.NODE_ENV !== "test") {
   app.listen(PORT, () => {
     logger.info(`Speckit App API running on port ${PORT}`);
   });
+
+  const hourMs = 60 * 60 * 1000;
+  setInterval(() => {
+    runDayBeforeNotifications(new Date()).catch((error) => {
+      logger.error(`Day-before notification job failed: ${error.message}`);
+    });
+  }, hourMs);
 }
 
 export { logger };

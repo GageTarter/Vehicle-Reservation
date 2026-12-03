@@ -78,6 +78,12 @@ function statusColor(status) {
   return "secondary";
 }
 
+const viewer = computed(() => Utils.getStore("user"));
+
+const seesPickupInstructions = computed(
+  () => !["admin", "area_admin", "system_admin"].includes(viewer.value?.role)
+);
+
 function displayWhen(value) {
   const date = new Date(value);
 
@@ -444,6 +450,27 @@ onMounted(async () => {
               </v-col>
             </v-row>
             <div v-if="row.noteText" class="text-body-2 mt-2">{{ row.noteText }}</div>
+          </v-sheet>
+
+          <v-sheet
+            v-if="seesPickupInstructions && (row.pickupInstructions || row.returnInstructions)"
+            rounded="lg"
+            border
+            class="pa-4 mt-4"
+          >
+            <div class="text-subtitle-2 mb-2">Pickup and return instructions</div>
+            <div v-if="row.pickupInstructions" class="text-body-2 mb-2">
+              <span class="text-caption text-medium-emphasis d-block">Pickup</span>
+              {{ row.pickupInstructions }}
+            </div>
+            <div v-if="row.returnInstructions" class="text-body-2 mb-2">
+              <span class="text-caption text-medium-emphasis d-block">Return</span>
+              {{ row.returnInstructions }}
+            </div>
+            <div v-if="row.instructionContact" class="text-body-2">
+              <span class="text-caption text-medium-emphasis d-block">Contact</span>
+              {{ row.instructionContact }}
+            </div>
           </v-sheet>
 
           <v-sheet v-if="historyLines(row).length" rounded="lg" border class="pa-4 mt-4">

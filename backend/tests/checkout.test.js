@@ -43,13 +43,13 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
     it("Requestor checks out an assigned vehicle", async () => {
       const { reservation, token } = await assignedReservationWorld();
 
-      const res = await postCheckout(app, token, reservation.id);
+      const res = await postCheckout(app, token, reservation.reservation_id);
 
       expect(res.status).toBe(200);
       expect(res.body.message).toBe("Vehicle checkout recorded successfully.");
       expect(res.body.reservation.status).toBe("Checked Out");
       expect(res.body.reservation.checkout_datetime).toBeTruthy();
-      expect(res.body.reservation.reservation_id).toBe(reservation.id);
+      expect(res.body.reservation.reservation_id).toBe(reservation.reservation_id);
     });
 
     it("Requestor checks out a reserved vehicle", async () => {
@@ -78,23 +78,23 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
       });
       const token = await sessionTokenFor(requestor);
 
-      const res = await postCheckout(app, token, reservation.id);
+      const res = await postCheckout(app, token, reservation.reservation_id);
 
       expect(res.status).toBe(409);
-      const check = await getCheckoutReturn(app, token, reservation.id);
+      const check = await getCheckoutReturn(app, token, reservation.reservation_id);
       expect(check.body.reservation.status).toBe("Awaiting Vehicle");
       expect(check.body.reservation.checkout_datetime).toBeNull();
     });
 
     it("Requestor checks out a vehicle twice", async () => {
       const { reservation, token } = await assignedReservationWorld();
-      const first = await postCheckout(app, token, reservation.id);
+      const first = await postCheckout(app, token, reservation.reservation_id);
       const originalCheckout = first.body.reservation.checkout_datetime;
 
-      const res = await postCheckout(app, token, reservation.id);
+      const res = await postCheckout(app, token, reservation.reservation_id);
 
       expect(res.status).toBe(409);
-      const check = await getCheckoutReturn(app, token, reservation.id);
+      const check = await getCheckoutReturn(app, token, reservation.reservation_id);
       expect(check.body.reservation.status).toBe("Checked Out");
       expect(String(check.body.reservation.checkout_datetime).slice(0, 19)).toBe(
         String(originalCheckout).slice(0, 19)
@@ -106,7 +106,7 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
     it("Requestor views an assigned reservation", async () => {
       const { reservation, vehicle, token } = await assignedReservationWorld();
 
-      const res = await getCheckoutReturn(app, token, reservation.id);
+      const res = await getCheckoutReturn(app, token, reservation.reservation_id);
 
       expect(res.status).toBe(200);
       expect(res.body.reservation.vehicle_id).toBe(vehicle.id);
@@ -121,7 +121,7 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
       const other = await createUser({ role: "requestor" });
       const token = await sessionTokenFor(other);
 
-      const res = await getCheckoutReturn(app, token, reservation.id);
+      const res = await getCheckoutReturn(app, token, reservation.reservation_id);
 
       expect(res.status).toBe(403);
       expect(res.body.reservation).toBeUndefined();
@@ -131,11 +131,11 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
   describe("US-12.3 — Mark a vehicle as returned", () => {
     it("Area administrator marks a checked-out vehicle as returned", async () => {
       const { reservation, token } = await assignedReservationWorld();
-      await postCheckout(app, token, reservation.id);
+      await postCheckout(app, token, reservation.reservation_id);
       const areaAdmin = await createUser({ role: "area_admin", area_id: 1 });
       const areaToken = await sessionTokenFor(areaAdmin);
 
-      const res = await postReturn(app, areaToken, reservation.id);
+      const res = await postReturn(app, areaToken, reservation.reservation_id);
 
       expect(res.status).toBe(200);
       expect(res.body.message).toBe("Vehicle return recorded successfully.");
@@ -148,10 +148,10 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
       const areaAdmin = await createUser({ role: "area_admin", area_id: 1 });
       const areaToken = await sessionTokenFor(areaAdmin);
 
-      const res = await postReturn(app, areaToken, reservation.id);
+      const res = await postReturn(app, areaToken, reservation.reservation_id);
 
       expect(res.status).toBe(409);
-      const check = await getCheckoutReturn(app, areaToken, reservation.id);
+      const check = await getCheckoutReturn(app, areaToken, reservation.reservation_id);
       expect(check.body.reservation.status).toBe("Assigned");
       expect(check.body.reservation.return_datetime).toBeNull();
     });
@@ -199,27 +199,27 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
 
     it("Requestor tries to mark a vehicle as returned", async () => {
       const { reservation, token } = await assignedReservationWorld();
-      await postCheckout(app, token, reservation.id);
+      await postCheckout(app, token, reservation.reservation_id);
 
-      const res = await postReturn(app, token, reservation.id);
+      const res = await postReturn(app, token, reservation.reservation_id);
 
       expect(res.status).toBe(403);
-      const check = await getCheckoutReturn(app, token, reservation.id);
+      const check = await getCheckoutReturn(app, token, reservation.reservation_id);
       expect(check.body.reservation.status).toBe("Checked Out");
     });
 
     it("Area administrator attempts to return a vehicle twice", async () => {
       const { reservation, token } = await assignedReservationWorld();
-      await postCheckout(app, token, reservation.id);
+      await postCheckout(app, token, reservation.reservation_id);
       const areaAdmin = await createUser({ role: "area_admin", area_id: 1 });
       const areaToken = await sessionTokenFor(areaAdmin);
-      const first = await postReturn(app, areaToken, reservation.id);
+      const first = await postReturn(app, areaToken, reservation.reservation_id);
       const originalReturn = first.body.reservation.return_datetime;
 
-      const res = await postReturn(app, areaToken, reservation.id);
+      const res = await postReturn(app, areaToken, reservation.reservation_id);
 
       expect(res.status).toBe(409);
-      const check = await getCheckoutReturn(app, areaToken, reservation.id);
+      const check = await getCheckoutReturn(app, areaToken, reservation.reservation_id);
       expect(check.body.reservation.status).toBe("Returned");
       expect(String(check.body.reservation.return_datetime).slice(0, 19)).toBe(
         String(originalReturn).slice(0, 19)
@@ -236,7 +236,7 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
       const res = await getCheckoutStatus(app, areaToken);
 
       expect(res.status).toBe(200);
-      const found = res.body.find((row) => row.reservation_id === reservation.id);
+      const found = res.body.find((row) => row.reservation_id === reservation.reservation_id);
       expect(found).toBeTruthy();
       expect(found.status).toBe("Assigned");
       expect(found.vehicle_id).toBe(vehicle.id);

@@ -10,6 +10,11 @@ export default (sequelize, Sequelize) => {
     },
     {
       tableName: "areas",
+      getterMethods: {
+        area_id() {
+          return this.getDataValue("id");
+        },
+      },
     },
   );
 

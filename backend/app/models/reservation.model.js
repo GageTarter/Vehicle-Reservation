@@ -69,6 +69,9 @@ export default (sequelize, Sequelize) => {
     {
       tableName: "reservations",
       getterMethods: {
+        reservation_id() {
+          return this.getDataValue("id");
+        },
         requester_id() {
           return this.getDataValue("requestorUserId");
         },

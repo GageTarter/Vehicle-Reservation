@@ -10,6 +10,7 @@ import {
   canReportIssue,
   canManageUsers,
   canReviewIssues,
+  isRequestor,
   isSystemAdmin,
 } from "../config/roles.js";
 
@@ -31,6 +32,10 @@ const showMileage = computed(() => canManageMileage(user.value));
 const showFleet = computed(
   () => showIssues.value || showMaintenance.value || showMileage.value
 );
+const showNotices = computed(() =>
+  ["area_admin", "system_admin", "admin"].includes(user.value?.role)
+);
+const showEmails = computed(() => isRequestor(user.value));
 
 function refreshUser() {
   user.value = Utils.getStore("user");
@@ -104,6 +109,7 @@ onUnmounted(() => {
         </template>
         <v-list>
           <v-list-item :to="{ name: 'requests' }" title="My Requests" />
+          <v-list-item v-if="showEmails" :to="{ name: 'emails' }" title="Emails" />
           <v-list-item :to="{ name: 'checkoutReturn' }" title="Checkout and Return" />
           <v-list-item v-if="admin" :to="{ name: 'requestServicing' }" title="Need Vehicle" />
           <v-list-item v-if="admin" :to="{ name: 'calendar' }" title="Weekly calendar" />
@@ -127,7 +133,7 @@ onUnmounted(() => {
           />
         </v-list>
       </v-menu>
-      <v-menu v-if="admin || showUsers" v-model="managementMenu">
+      <v-menu v-if="admin || showUsers || showNotices" v-model="managementMenu">
         <template #activator="{ props }">
           <v-btn
             variant="text"
@@ -168,6 +174,18 @@ onUnmounted(() => {
             v-if="showUsers"
             :to="{ name: 'users' }"
             title="Users"
+            @click="managementMenu = false"
+          />
+          <v-list-item
+            v-if="showNotices"
+            :to="{ name: 'areaInstructions' }"
+            title="Area instructions"
+            @click="managementMenu = false"
+          />
+          <v-list-item
+            v-if="showNotices"
+            :to="{ name: 'notificationHistory' }"
+            title="Notification history"
             @click="managementMenu = false"
           />
         </v-list>

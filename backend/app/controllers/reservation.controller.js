@@ -12,7 +12,7 @@ const Vehicle = db.vehicle;
 
 const exports = {};
 
-function reservationPayload(row) {
+function reservationPayload(row, instruction = null) {
   return {
     id: row.id,
     requestorUserId: row.requestorUserId,
@@ -30,9 +30,26 @@ function reservationPayload(row) {
     returnDatetime: row.return_datetime ?? null,
     returnHistory: row.return_history ?? null,
     preTripEmailSentAt: row.preTripEmailSentAt ?? null,
+    pickupInstructions: instruction?.pickup_instructions ?? null,
+    returnInstructions: instruction?.return_instructions ?? null,
+    instructionContact: instruction?.contact_information || null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+}
+
+async function instructionFor(row) {
+  const areaId = row.vehicle?.area_id ?? (row.vehicleId ? (await Vehicle.findByPk(row.vehicleId))?.area_id : null);
+
+  if (areaId == null) {
+    return null;
+  }
+
+  return db.areaInstruction.findOne({ where: { area_id: areaId } });
+}
+
+async function present(row) {
+  return reservationPayload(row, await instructionFor(row));
 }
 
 function optionalText(value, max, label) {
@@ -145,7 +162,7 @@ exports.findAll = async (req, res) => {
     ],
   });
 
-  return res.status(200).send(rows.map(reservationPayload));
+  return res.status(200).send(await Promise.all(rows.map(present)));
 };
 
 exports.findOne = async (req, res) => {
@@ -161,7 +178,7 @@ exports.findOne = async (req, res) => {
     return res.status(404).send({ message: `Reservation with id=${id} not found.` });
   }
 
-  return res.status(200).send(reservationPayload(row));
+  return res.status(200).send(await present(row));
 };
 
 exports.create = async (req, res) => {
@@ -180,7 +197,7 @@ exports.create = async (req, res) => {
     });
 
     await notifyStatusChange(row);
-    return res.status(201).send(reservationPayload(row));
+    return res.status(201).send(await present(row));
   } catch (err) {
     logger.error(err.message);
     return res.status(500).send({ message: "Unable to save the reservation." });
@@ -212,7 +229,7 @@ exports.update = async (req, res) => {
 
   try {
     await row.update(trip.value);
-    return res.status(200).send(reservationPayload(row));
+    return res.status(200).send(await present(row));
   } catch (err) {
     logger.error(err.message);
     return res.status(500).send({ message: "Unable to save the reservation." });
@@ -262,7 +279,7 @@ exports.assign = async (req, res) => {
     if (previousStatus !== "awaiting_vehicle") {
       await notifyStatusChange(row);
     }
-    return res.status(200).send(reservationPayload(row));
+    return res.status(200).send(await present(row));
   }
 
   const vehicleId = Number(req.body.vehicleId);
@@ -309,7 +326,7 @@ exports.assign = async (req, res) => {
   if (previousStatus !== "reserved") {
     await notifyStatusChange(row);
   }
-  return res.status(200).send(reservationPayload(row));
+  return res.status(200).send(await present(row));
 };
 
 exports.sendPreTripNotices = async (req, res) => {
@@ -349,7 +366,7 @@ exports.calendar = async (req, res) => {
     ],
   });
 
-  return res.status(200).send(rows.map(reservationPayload));
+  return res.status(200).send(await Promise.all(rows.map(present)));
 };
 
 exports.listDrivers = async (_req, res) => {

@@ -1,6 +1,7 @@
 import db from "../models/index.js";
 import { UNSAFE_ISSUE_TYPES } from "../issues/issueTypes.js";
 import logger from "../config/logger.js";
+import { notifyStatusChange } from "../services/reservationMail.js";
 import {
   canMarkReturned,
   isAreaAdmin,
@@ -164,6 +165,7 @@ controller.checkout = async (req, res) => {
       status: "Checked Out",
       checkout_datetime: checkoutDatetime,
     });
+    await notifyStatusChange(reservation);
 
     return res.status(200).send({
       message: "Vehicle checkout recorded successfully.",
@@ -249,6 +251,7 @@ controller.returnVehicle = async (req, res) => {
         return_datetime: returnedAt,
         return_history: returnHistory,
       });
+      await notifyStatusChange(reservation);
       const refreshed = await loadReservation(id);
       const payload = toReservationJson(refreshed);
       payload.replacementVehicles = await replacementVehicles(refreshed);
@@ -262,6 +265,7 @@ controller.returnVehicle = async (req, res) => {
       status: "Returned",
       return_datetime: new Date(),
     });
+    await notifyStatusChange(reservation);
 
     return res.status(200).send({
       message: "Vehicle return recorded successfully.",

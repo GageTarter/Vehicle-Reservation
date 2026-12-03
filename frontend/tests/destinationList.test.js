@@ -467,6 +467,17 @@ describe("Destinations menu", () => {
         { path: "/issues", name: "vehicleIssueReporting", component: { template: "<div>Issues</div>" } },
         { path: "/maintenance", name: "vehicleMaintenance", component: { template: "<div>Maintenance</div>" } },
         { path: "/mileage-service", name: "vehicleMileageService", component: { template: "<div>Mileage</div>" } },
+        { path: "/emails", name: "emails", component: { template: "<div>Emails</div>" } },
+        {
+          path: "/area-instructions",
+          name: "areaInstructions",
+          component: { template: "<div>Instructions</div>" },
+        },
+        {
+          path: "/notification-history",
+          name: "notificationHistory",
+          component: { template: "<div>History</div>" },
+        },
       ],
     });
     await router.push("/");

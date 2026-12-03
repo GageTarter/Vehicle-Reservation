@@ -18,3 +18,28 @@ export async function send({ to, subject, body }) {
   logger.info(body);
   return { to, subject, body, from };
 }
+
+let transport = null;
+
+export function setMailTransport(fn) {
+  transport = fn;
+}
+
+export function resetMailTransport() {
+  transport = null;
+}
+
+export async function sendEmail({ to, subject, text }) {
+  if (!to?.trim()) {
+    const error = new Error("A valid recipient email is required.");
+    error.code = "MISSING_RECIPIENT";
+    throw error;
+  }
+
+  if (transport) {
+    await transport({ to: to.trim(), subject, text });
+    return;
+  }
+
+  await send({ to: to.trim(), subject, body: text });
+}

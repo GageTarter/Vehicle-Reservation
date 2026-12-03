@@ -27,6 +27,17 @@ export async function notifyStatusChange(reservation) {
       subject: "Reservation status updated",
       body: `Status: ${reservation.status}. Destination: ${destinationName}. Start: ${startAt}.`,
     });
+
+    try {
+      await db.emailNotification.create({
+        reservation_id: reservation.id,
+        recipient_email: requestor.email,
+        notification_type: "Status Change",
+        sent_date: new Date(),
+      });
+    } catch (recordErr) {
+      logger.error(`Status email history was not saved: ${recordErr.message}`);
+    }
   } catch (err) {
     logger.error(`Status email failed: ${err.message}`);
   }
