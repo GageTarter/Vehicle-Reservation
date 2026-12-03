@@ -13,6 +13,7 @@ import {
 const Vehicle = db.vehicle;
 const Reservation = db.reservation;
 const VehicleIssue = db.vehicleIssue;
+const MaintenanceRequest = db.maintenanceRequest;
 
 const ISSUE_TYPES = new Set(ISSUE_TYPE_LIST);
 const STATUSES = new Set(["Open", "In Progress", "Resolved"]);
@@ -297,6 +298,7 @@ controller.destroy = async (req, res) => {
       return res.status(403).send({ message: "You cannot delete this issue." });
     }
 
+    await MaintenanceRequest.destroy({ where: { issue_id: issue.issue_id } });
     await issue.destroy();
     return res.status(204).send();
   } catch (error) {

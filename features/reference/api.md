@@ -431,7 +431,7 @@ Mounted at `/vehicleapi` (also `/api/vehicleapi` for the kit frontend). Every ro
 | `POST` | `/vehicleapi/issues` | Report an issue |
 | `PATCH` | `/vehicleapi/issues/:id` | Requestor edits their own issue |
 | `PATCH` | `/vehicleapi/issues/:id/status` | Admin updates status (`Open`, `In Progress`, `Resolved`) |
-| `DELETE` | `/vehicleapi/issues/:id` | Requestor deletes their own issue |
+| `DELETE` | `/vehicleapi/issues/:id` | Requestor deletes their own issue and any maintenance request linked to it |
 | `GET` | `/vehicleapi/vehicles/:id/issues` | Issue history for a vehicle |
 
 ## Vehicle maintenance

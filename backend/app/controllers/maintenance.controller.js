@@ -59,19 +59,21 @@ controller.returnedVehicles = async (req, res) => {
       order: [["id", "DESC"]],
     });
 
-    const maintainedRequests = await MaintenanceRequest.findAll({
-      attributes: ["vehicle_id"],
+    const activeRequests = await MaintenanceRequest.findAll({
+      attributes: ["vehicle_id", "issue_id"],
+      where: { status: { [Op.in]: ["Open", "In Progress"] } },
     });
-    const alreadyMaintained = new Set(maintainedRequests.map((request) => request.vehicle_id));
+    const coveredIssueIds = new Set(
+      activeRequests.map((request) => request.issue_id).filter((issueId) => issueId != null)
+    );
+    const vehiclesWithActiveRequest = new Set(
+      activeRequests.map((request) => request.vehicle_id)
+    );
     const seen = new Set();
     const vehicles = [];
 
     function addVehicle(vehicle, details) {
-      if (
-        !canMaintainVehicle(req.user, vehicle) ||
-        seen.has(vehicle.id) ||
-        alreadyMaintained.has(vehicle.id)
-      ) {
+      if (!canMaintainVehicle(req.user, vehicle) || seen.has(vehicle.id)) {
         return;
       }
 
@@ -87,15 +89,6 @@ controller.returnedVehicles = async (req, res) => {
       });
     }
 
-    for (const reservation of reservations) {
-      addVehicle(reservation.vehicle, {
-        reservation_id: reservation.id,
-        reservation_status: reservation.status,
-        return_datetime: reservation.return_datetime,
-        return_history: reservation.return_history,
-      });
-    }
-
     const issues = await VehicleIssue.findAll({
       where: {
         status: { [Op.in]: ["Open", "In Progress", "Resolved"] },
@@ -106,11 +99,28 @@ controller.returnedVehicles = async (req, res) => {
     });
 
     for (const issue of issues) {
+      if (coveredIssueIds.has(issue.issue_id)) {
+        continue;
+      }
+
       addVehicle(issue.vehicle, {
         reservation_id: issue.reservation_id,
         reservation_status: "unsafe_issue",
         return_history: `${issue.issue_type}: ${issue.description}`,
         issue_id: issue.issue_id,
+      });
+    }
+
+    for (const reservation of reservations) {
+      if (vehiclesWithActiveRequest.has(reservation.vehicle.id)) {
+        continue;
+      }
+
+      addVehicle(reservation.vehicle, {
+        reservation_id: reservation.id,
+        reservation_status: reservation.status,
+        return_datetime: reservation.return_datetime,
+        return_history: reservation.return_history,
       });
     }
 
