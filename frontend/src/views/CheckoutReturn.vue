@@ -18,6 +18,10 @@ const reservations = ref([]);
 const myTrips = ref([]);
 const replacementId = ref(null);
 
+function reservationKey(row) {
+  return row?.reservation_id ?? row?.id;
+}
+
 function clearMessages() {
   successMessage.value = "";
   errorMessage.value = "";
@@ -131,7 +135,7 @@ async function checkOutVehicle() {
   loading.value = true;
 
   try {
-    const res = await checkoutServices.checkout(reservation.value.reservation_id);
+    const res = await checkoutServices.checkout(reservationKey(reservation.value));
     reservation.value = res.data?.reservation || reservation.value;
     successMessage.value =
       res.data?.message || "Vehicle checkout recorded successfully.";
@@ -151,9 +155,7 @@ async function markAsReturned() {
   loading.value = true;
 
   try {
-    const res = await checkoutServices.returnVehicle(
-      reservation.value.reservation_id
-    );
+    const res = await checkoutServices.returnVehicle(reservationKey(reservation.value));
     reservation.value = res.data?.reservation || reservation.value;
     successMessage.value =
       res.data?.message || "Vehicle return recorded successfully.";
@@ -175,7 +177,7 @@ async function assignReplacement() {
   loading.value = true;
 
   try {
-    const res = await reservationServices.assign(reservation.value.reservation_id, {
+    const res = await reservationServices.assign(reservationKey(reservation.value), {
       vehicleId: replacementId.value,
     });
     reservation.value = {

@@ -56,13 +56,16 @@ function toInstructionJson(row, areaId) {
   };
 }
 
-function toNotificationJson(row) {
+function toNotificationJson(row, email = {}) {
   return {
     notification_id: row.notification_id,
     reservation_id: row.reservation_id,
     recipient_email: row.recipient_email,
     notification_type: row.notification_type,
     sent_date: row.sent_date,
+    status: email.status || "",
+    destination_name: email.destination_name || "",
+    start_at: email.start_at || null,
   };
 }
 
@@ -167,7 +170,14 @@ controller.listNotifications = async (req, res) => {
       ],
     });
 
-    return res.status(200).send(rows.map(toNotificationJson));
+    const destination = await db.destination.findByPk(reservation.destinationId);
+    const email = {
+      status: reservation.status,
+      destination_name: destination?.name || "",
+      start_at: reservation.startAt,
+    };
+
+    return res.status(200).send(rows.map((row) => toNotificationJson(row, email)));
   } catch (error) {
     logger.error(`Failed to load notification history: ${error.message}`);
     return res.status(500).send({ message: "Unable to load notification history." });

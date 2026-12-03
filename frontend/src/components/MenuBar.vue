@@ -10,6 +10,7 @@ import {
   canReportIssue,
   canManageUsers,
   canReviewIssues,
+  isRequestor,
   isSystemAdmin,
 } from "../config/roles.js";
 
@@ -34,6 +35,7 @@ const showFleet = computed(
 const showNotices = computed(() =>
   ["area_admin", "system_admin", "admin"].includes(user.value?.role)
 );
+const showEmails = computed(() => isRequestor(user.value));
 
 function refreshUser() {
   user.value = Utils.getStore("user");
@@ -107,6 +109,7 @@ onUnmounted(() => {
         </template>
         <v-list>
           <v-list-item :to="{ name: 'requests' }" title="My Requests" />
+          <v-list-item v-if="showEmails" :to="{ name: 'emails' }" title="Emails" />
           <v-list-item :to="{ name: 'checkoutReturn' }" title="Checkout and Return" />
           <v-list-item v-if="admin" :to="{ name: 'requestServicing' }" title="Need Vehicle" />
           <v-list-item v-if="admin" :to="{ name: 'calendar' }" title="Weekly calendar" />

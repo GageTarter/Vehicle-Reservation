@@ -14,10 +14,11 @@ import Calendar from "./views/Calendar.vue";
 import VehicleList from "./views/VehicleList.vue";
 import DriverList from "./views/driverList.vue";
 import Users from "./views/Users.vue";
+import Emails from "./views/Emails.vue";
 import AreaInstructions from "./views/AreaInstructions.vue";
 import NotificationHistory from "./views/NotificationHistory.vue";
 import Utils from "./config/utils.js";
-import { canManageUsers, isSystemAdmin } from "./config/roles.js";
+import { canManageUsers, isRequestor, isSystemAdmin } from "./config/roles.js";
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -98,6 +99,11 @@ const router = createRouter({
       component: CheckoutReturn,
     },
     {
+      path: "/emails",
+      name: "emails",
+      component: Emails,
+    },
+    {
       path: "/area-instructions",
       name: "areaInstructions",
       component: AreaInstructions,
@@ -130,6 +136,10 @@ router.beforeEach((to) => {
   }
 
   if (to.name === "users" && !canManageUsers(user)) {
+    return { name: "home" };
+  }
+
+  if (to.name === "emails" && !isRequestor(user)) {
     return { name: "home" };
   }
 

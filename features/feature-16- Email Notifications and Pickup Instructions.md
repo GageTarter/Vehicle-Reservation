@@ -18,8 +18,7 @@
 
 ## 1. User Stories
 
-### US-16.1 Send Reservation Status Notifications
-
+### US-16.1: Send Reservation Status Notifications
 **As a** requestor,  
 **I want** to receive an email when my reservation status changes,  
 **So that** I know whether my reservation has been approved, assigned, or otherwise updated.
@@ -34,8 +33,7 @@
 - Given a reservation status changes, when the notification is sent, then the email includes the reservation details and new status.
 - Given a reservation status does not change, when the reservation is updated, then no status-change email is sent.
 
-### US-16.2 Send Pickup and Return Instructions
-
+### US-16.2: Send Pickup and Return Instructions
 **As a** requestor,  
 **I want** to receive pickup and return instructions before my scheduled reservation,  
 **So that** I know where and how to pick up and return the vehicle.
@@ -51,8 +49,7 @@
 - Given the area has contact information, when the email is sent, then the contact information is included.
 - Given a reservation has been cancelled before the notification is due, then the system does not send the day-before instructions.
 
-### US-16.3 Manage Area Pickup and Return Instructions
-
+### US-16.3: Manage Area Pickup and Return Instructions
 **As an** area admin,  
 **I want** to create and update pickup and return instructions for my area,  
 **So that** requestors receive the correct information for the vehicles they are using.
@@ -68,8 +65,7 @@
 - Given an area admin attempts to update another area's instructions, then the system denies access.
 - Given a system admin, when they manage area instructions, then they can access instructions for all areas.
 
-### US-16.4 View Email Notification History
-
+### US-16.4: View Email Notification History
 **As an** authorized admin,  
 **I want** to view email notification records,  
 **So that** I can check whether reservation emails were sent.
@@ -332,6 +328,10 @@ Example response:
 - Saving should update the existing instructions or create a new record if none exists.
 - Unauthorized users must not be able to access this screen.
 
+### Requestor trip
+
+The requestor opens **Emails** from the Trips menu. An admin or area admin does not see **Emails** there. That page lists only the emails for trips they own. Each one is labeled **Email**, with the subject **Reservation status updated**. On **My Requests**, the requestor sees the saved pickup and return instructions for their trip. An admin or area admin does not see those instructions on the trip. They edit them on **Area instructions**.
+
 ### Notification History Screen
 
 **Purpose:** Allow authorized admins to review emails sent for a reservation.
@@ -422,91 +422,81 @@ Suggested notification types:
 
 ---
 
-## 12. Acceptance Criteria
+## Acceptance Criteria
 
-### Status Change Notifications
+### US-16.1 — Send Reservation Status Notifications
 
-```gherkin
-Scenario: Send an email when reservation status changes
-  Given a requestor has an existing reservation
-  When an authorized user changes the reservation status
-  Then the system sends an email to the requestor
-  And the email includes the new reservation status
-  And a notification record is saved
-```
+#### Scenario: Send an email when reservation status changes
 
-```gherkin
-Scenario: Do not send an email when the status does not change
-  Given a reservation has an existing status
-  When the reservation is updated without changing its status
-  Then no status-change email is sent
-```
+- **Given** a requestor has an existing reservation
+- **When** an authorized user changes the reservation status
+- **Then** the system sends an email to the requestor
+- **And** the email includes the new reservation status
+- **And** a notification record is saved
 
-### Pickup and Return Instructions
+#### Scenario: Do not send an email when the status does not change
 
-```gherkin
-Scenario: Send instructions one day before a reservation
-  Given a reservation has an assigned vehicle
-  And the assigned vehicle belongs to an area with saved instructions
-  When the day-before notification is due
-  Then the system sends pickup and return instructions to the requestor
-  And the email includes the area's contact information when available
-  And a notification record is saved
-```
+- **Given** a reservation has an existing status
+- **When** the reservation is updated without changing its status
+- **Then** no status-change email is sent
 
-```gherkin
-Scenario: Do not send instructions for a cancelled reservation
-  Given a reservation has been cancelled
-  When the day-before notification is due
-  Then the system does not send the instructions email
-```
+### US-16.2 — Send Pickup and Return Instructions
 
-```gherkin
-Scenario: Prevent duplicate scheduled notifications
-  Given a day-before notification has already been sent for a reservation
-  When the scheduled job runs again
-  Then the system does not send the same notification again
-```
+#### Scenario: Send instructions one day before a reservation
 
-### Area Instructions
+- **Given** a reservation has an assigned vehicle
+- **And** the assigned vehicle belongs to an area with saved instructions
+- **When** the day-before notification is due
+- **Then** the system sends pickup and return instructions to the requestor
+- **And** the email includes the area's contact information when available
+- **And** a notification record is saved
 
-```gherkin
-Scenario: Area admin updates instructions
-  Given an area admin is authenticated
-  And the admin manages Area 1
-  When the admin updates Area 1's pickup and return instructions
-  Then the system saves the updated instructions
-```
+#### Scenario: Do not send instructions for a cancelled reservation
 
-```gherkin
-Scenario: Area admin cannot update another area's instructions
-  Given an area admin manages Area 1
-  When the admin attempts to update Area 2's instructions
-  Then the system returns a forbidden response
-```
+- **Given** a reservation has been cancelled
+- **When** the day-before notification is due
+- **Then** the system does not send the instructions email
 
-```gherkin
-Scenario: System admin manages area instructions
-  Given a system admin is authenticated
-  When the admin updates instructions for any existing area
-  Then the system saves the updated instructions
-```
+#### Scenario: Prevent duplicate scheduled notifications
 
-### Notification History
+- **Given** a day-before notification has already been sent for a reservation
+- **When** the scheduled job runs again
+- **Then** the system does not send the same notification again
 
-```gherkin
-Scenario: View notification history
-  Given an authorized admin has access to a reservation
-  When the admin views its notification history
-  Then the system displays the notification records for that reservation
-```
+### US-16.3 — Manage Area Pickup and Return Instructions
 
-```gherkin
-Scenario: Prevent unauthorized notification history access
-  Given an area admin does not manage the reservation's area
-  When the admin requests the reservation's notification history
-  Then the system returns a forbidden response
-```
+#### Scenario: Area admin updates instructions
+
+- **Given** an area admin is authenticated
+- **And** the admin manages Area 1
+- **When** the admin updates Area 1's pickup and return instructions
+- **Then** the system saves the updated instructions
+
+#### Scenario: Area admin cannot update another area's instructions
+
+- **Given** an area admin manages Area 1
+- **When** the admin attempts to update Area 2's instructions
+- **Then** the system returns a forbidden response
+
+#### Scenario: System admin manages area instructions
+
+- **Given** a system admin is authenticated
+- **When** the admin updates instructions for any existing area
+- **Then** the system saves the updated instructions
+
+### US-16.4 — View Email Notification History
+
+#### Scenario: View notification history
+
+- **Given** an authorized admin has access to a reservation
+- **When** the admin views its notification history
+- **Then** the system displays the notification records for that reservation
+
+#### Scenario: Prevent unauthorized notification history access
+
+- **Given** an area admin does not manage the reservation's area
+- **When** the admin requests the reservation's notification history
+- **Then** the system returns a forbidden response
 
 ---
 
