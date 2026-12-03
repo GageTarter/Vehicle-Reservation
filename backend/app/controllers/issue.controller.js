@@ -1,4 +1,5 @@
 import db from "../models/index.js";
+import { ISSUE_TYPES as ISSUE_TYPE_LIST } from "../issues/issueTypes.js";
 import logger from "../config/logger.js";
 import {
   canAccessVehicle,
@@ -13,7 +14,7 @@ const Vehicle = db.vehicle;
 const Reservation = db.reservation;
 const VehicleIssue = db.vehicleIssue;
 
-const ISSUE_TYPES = new Set(["Low Gas", "Dirty Vehicle", "Maintenance Needed"]);
+const ISSUE_TYPES = new Set(ISSUE_TYPE_LIST);
 const STATUSES = new Set(["Open", "In Progress", "Resolved"]);
 
 const controller = {};
@@ -22,6 +23,7 @@ function toIssueJson(issue) {
   return {
     issue_id: issue.issue_id,
     vehicle_id: issue.vehicle_id,
+    vehicle_name: issue.vehicle?.name ?? null,
     reservation_id: issue.reservation_id ?? null,
     reported_by: issue.reported_by,
     issue_type: issue.issue_type,

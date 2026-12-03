@@ -13,6 +13,8 @@ const loading = ref(false);
 const successMessage = ref("");
 const errorMessage = ref("");
 const requests = ref([]);
+const returnedVehicles = ref([]);
+const chosenVehicle = ref(null);
 const vehicleId = ref("");
 const issueId = ref("");
 const description = ref("");
@@ -45,6 +47,78 @@ async function loadRequests() {
   }
 }
 
+async function loadReturnedVehicles() {
+  if (!canManage.value) {
+    return;
+  }
+
+  try {
+    const res = await maintenanceServices.getReturnedVehicles();
+    returnedVehicles.value = Array.isArray(res.data) ? res.data : [];
+  } catch {
+    returnedVehicles.value = [];
+  }
+}
+
+function statusColor(status) {
+  if (status === "Completed" || status === "Resolved" || status === "Returned") {
+    return "success";
+  }
+
+  if (status === "In Progress") {
+    return "primary";
+  }
+
+  return "warning";
+}
+
+function returnStatusLabel(status) {
+  if (status === "awaiting_vehicle" || status === "unsafe_issue") {
+    return "Needs maintenance";
+  }
+
+  if (status === "Returned") {
+    return "Returned";
+  }
+
+  return status;
+}
+
+function reasonLines(value) {
+  return String(value || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function toggleRequest(row) {
+  if (selected.value?.maintenance_request_id === row.maintenance_request_id) {
+    selected.value = null;
+    return;
+  }
+
+  selected.value = row;
+  nextStatus.value = row.status;
+}
+
+function useReturnedVehicle(vehicle) {
+  chosenVehicle.value = vehicle;
+  vehicleId.value = String(vehicle.id);
+  historyVehicleId.value = String(vehicle.id);
+  issueId.value = vehicle.issue_id ? String(vehicle.issue_id) : "";
+  errorMessage.value = "";
+
+  if (!description.value.trim()) {
+    const reason = String(vehicle.return_history || "")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .at(-1);
+
+    description.value = reason || `Maintenance for returned ${vehicle.name}.`;
+  }
+}
+
 async function createRequest() {
   errorMessage.value = "";
   successMessage.value = "";
@@ -71,7 +145,10 @@ async function createRequest() {
       res.data?.message || "Maintenance request created successfully.";
     description.value = "";
     issueId.value = "";
+    chosenVehicle.value = null;
+    vehicleId.value = "";
     await loadRequests();
+    await loadReturnedVehicles();
   } catch (error) {
     errorMessage.value = apiMessage(error, "Unable to create the maintenance request.");
   } finally {
@@ -129,12 +206,13 @@ async function loadHistory() {
 
 onMounted(() => {
   loadRequests();
+  loadReturnedVehicles();
 });
 </script>
 
 <template>
   <v-container class="py-8">
-    <h1 class="text-h4 mb-4">Vehicle Maintenance Management</h1>
+    <h1 class="text-h4 mb-6">Vehicle Maintenance</h1>
 
     <v-progress-linear v-if="loading" indeterminate class="mb-4" />
 
@@ -145,101 +223,165 @@ onMounted(() => {
       {{ errorMessage }}
     </v-alert>
 
-    <v-card v-if="canManage" class="mb-6 pa-4" elevation="2">
-      <v-card-title>Create a maintenance request</v-card-title>
-      <v-card-text>
-        <v-text-field id="vehicle-id" v-model="vehicleId" label="Vehicle ID" type="number" />
-        <v-text-field id="issue-id" v-model="issueId" label="Issue ID (optional)" type="number" />
-        <v-textarea id="description" v-model="description" label="Description" />
-      </v-card-text>
-      <v-card-actions>
-        <v-btn class="oc-cta" color="primary" variant="elevated" @click="createRequest">
-          Create Request
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-
-    <v-card v-if="canManage" class="mb-6 pa-4" elevation="2">
-      <v-card-title>Maintenance requests</v-card-title>
-      <v-card-text>
-        <v-alert
-          v-if="!loading && requests.length === 0"
-          type="info"
-          data-testid="empty-requests"
-        >
-          No maintenance requests are available.
+    <v-card v-if="canManage" class="mb-6" elevation="1" rounded="lg">
+      <v-card-title class="pt-4">Returned vehicles</v-card-title>
+      <v-card-text class="pt-0">
+        <v-alert v-if="returnedVehicles.length === 0" type="info" variant="tonal" class="mb-4">
+          No returned vehicles are waiting for maintenance.
         </v-alert>
-        <v-table v-if="requests.length" data-testid="request-list">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Vehicle</th>
-              <th>Description</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in requests" :key="row.maintenance_request_id">
-              <td>{{ row.maintenance_request_id }}</td>
-              <td>{{ row.vehicle_id }}</td>
-              <td>{{ row.description }}</td>
-              <td>{{ row.status }}</td>
-              <td>
-                <v-btn
-                  variant="text"
-                  color="primary"
-                  @click="selected = row; nextStatus = row.status"
-                >
-                  View
-                </v-btn>
-              </td>
-            </tr>
-          </tbody>
-        </v-table>
-        <div v-if="selected" class="mt-4">
-          <p>Status: {{ selected.status }}</p>
-          <v-select v-model="nextStatus" label="Status" :items="STATUSES" />
-          <v-btn class="oc-cta" color="primary" variant="elevated" @click="updateStatus">
-            Update Status
-          </v-btn>
+        <div
+          v-for="vehicle in returnedVehicles"
+          :key="vehicle.id"
+          class="d-flex flex-wrap align-center justify-space-between ga-3 py-3"
+        >
+          <div>
+            <div class="text-subtitle-1">{{ vehicle.name }} · {{ vehicle.id }}</div>
+            <div class="text-body-2 text-medium-emphasis">
+              {{ reasonLines(vehicle.return_history)[0] || `Reservation ${vehicle.reservation_id || ""}` }}
+            </div>
+          </div>
+          <div class="d-flex align-center ga-2">
+            <v-chip :color="statusColor(vehicle.reservation_status)" size="small" variant="tonal">
+              {{ returnStatusLabel(vehicle.reservation_status) }}
+            </v-chip>
+            <v-btn variant="text" color="primary" @click="useReturnedVehicle(vehicle)">
+              {{ chosenVehicle?.id === vehicle.id ? "Selected" : "Maintain this vehicle" }}
+            </v-btn>
+          </div>
         </div>
       </v-card-text>
     </v-card>
 
-    <v-card v-if="canManage" class="pa-4" elevation="2">
-      <v-card-title>Vehicle maintenance information</v-card-title>
+    <v-card v-if="canManage" class="mb-6" elevation="1" rounded="lg">
+      <v-card-title class="pt-4">Create a maintenance request</v-card-title>
       <v-card-text>
-        <v-text-field
-          id="history-vehicle-id"
-          v-model="historyVehicleId"
-          label="Vehicle ID"
-          type="number"
-        />
-        <v-btn color="secondary" variant="outlined" class="mb-4" @click="loadHistory">
-          View maintenance
+        <v-row>
+          <v-col cols="12" sm="6">
+            <v-text-field
+              id="vehicle-id"
+              v-model="vehicleId"
+              label="Vehicle ID"
+              type="number"
+              density="compact"
+              hide-details
+            />
+          </v-col>
+          <v-col cols="12" sm="6">
+            <v-text-field
+              id="issue-id"
+              v-model="issueId"
+              label="Issue ID (optional)"
+              type="number"
+              density="compact"
+              hide-details
+            />
+          </v-col>
+          <v-col cols="12">
+            <v-textarea
+              id="description"
+              v-model="description"
+              label="What needs to be done"
+              density="compact"
+              rows="2"
+              hide-details
+            />
+          </v-col>
+        </v-row>
+        <v-btn class="oc-cta mt-4" color="primary" variant="elevated" @click="createRequest">
+          Create Request
         </v-btn>
+      </v-card-text>
+    </v-card>
+
+    <v-card v-if="canManage" elevation="1" rounded="lg">
+      <v-card-title class="pt-4">Maintenance requests</v-card-title>
+      <v-card-text class="pt-0">
+        <v-alert
+          v-if="!loading && requests.length === 0"
+          type="info"
+          variant="tonal"
+          data-testid="empty-requests"
+        >
+          No maintenance requests are available.
+        </v-alert>
+        <div v-if="requests.length" data-testid="request-list">
+          <div v-for="row in requests" :key="row.maintenance_request_id" class="py-3">
+            <div class="d-flex align-center justify-space-between ga-3">
+              <div>
+                <div class="text-subtitle-1">
+                  {{ row.vehicle_name ? `${row.vehicle_name} · ${row.vehicle_id}` : `Vehicle ${row.vehicle_id}` }}
+                </div>
+                <div class="text-body-2 text-medium-emphasis">{{ row.description }}</div>
+              </div>
+              <div class="d-flex align-center">
+                <v-chip :color="statusColor(row.status)" size="small" variant="tonal">
+                  {{ row.status }}
+                </v-chip>
+                <v-btn
+                  :icon="selected?.maintenance_request_id === row.maintenance_request_id ? 'mdi-eye-off' : 'mdi-eye'"
+                  variant="text"
+                  color="primary"
+                  :aria-label="selected?.maintenance_request_id === row.maintenance_request_id ? 'Hide' : 'View'"
+                  @click="toggleRequest(row)"
+                />
+              </div>
+            </div>
+            <div v-if="selected?.maintenance_request_id === row.maintenance_request_id" class="pt-2">
+              <v-select
+                v-model="nextStatus"
+                label="Status"
+                :items="STATUSES"
+                density="compact"
+                hide-details
+              />
+              <v-btn class="oc-cta mt-3" color="primary" variant="elevated" @click="updateStatus">
+                Update Status
+              </v-btn>
+            </div>
+          </div>
+        </div>
+      </v-card-text>
+    </v-card>
+
+    <v-card v-if="canManage" class="mt-6" elevation="1" rounded="lg">
+      <v-card-title class="pt-4">Vehicle history</v-card-title>
+      <v-card-text>
+        <div class="d-flex flex-wrap align-end ga-3">
+          <v-text-field
+            id="history-vehicle-id"
+            v-model="historyVehicleId"
+            class="flex-grow-1"
+            label="Vehicle ID"
+            type="number"
+            density="comfortable"
+            rounded="lg"
+            hide-details
+          />
+          <v-btn color="primary" variant="elevated" class="oc-cta" @click="loadHistory">
+            View maintenance
+          </v-btn>
+        </div>
         <v-alert
           v-if="historyLoaded && historyRequests.length === 0"
           type="info"
+          variant="tonal"
+          class="mt-4"
           data-testid="empty-history"
         >
           No maintenance requests for this vehicle.
         </v-alert>
-        <v-table v-if="historyRequests.length" data-testid="history-list">
-          <thead>
-            <tr>
-              <th>Description</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in historyRequests" :key="row.maintenance_request_id">
-              <td>{{ row.description }}</td>
-              <td>{{ row.status }}</td>
-            </tr>
-          </tbody>
-        </v-table>
+        <div v-if="historyRequests.length" data-testid="history-list" class="mt-4">
+          <div
+            v-for="row in historyRequests"
+            :key="row.maintenance_request_id"
+            class="d-flex align-center justify-space-between ga-3 py-3"
+          >
+            <div class="text-body-1">{{ row.description }}</div>
+            <v-chip :color="statusColor(row.status)" size="small" variant="tonal">
+              {{ row.status }}
+            </v-chip>
+          </div>
+        </div>
       </v-card-text>
     </v-card>
   </v-container>

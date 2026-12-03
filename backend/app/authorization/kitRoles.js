@@ -53,3 +53,32 @@ export function canAccessVehicle(user, vehicle) {
 
   return false;
 }
+
+export function canAccessMileageVehicle(user, vehicle) {
+  if (!user || !vehicle) {
+    return false;
+  }
+
+  if (isSystemAdmin(user) || isMaintenance(user)) {
+    return true;
+  }
+
+  return (
+    isAreaAdmin(user) &&
+    user.area_id != null &&
+    vehicle.area_id != null &&
+    vehicle.area_id === user.area_id
+  );
+}
+
+export function canMaintainVehicle(user, vehicle) {
+  if (!user || !vehicle) {
+    return false;
+  }
+
+  if (isSystemAdmin(user) || isMaintenance(user)) {
+    return true;
+  }
+
+  return isAreaAdmin(user) && vehicle.area_id === user.area_id;
+}

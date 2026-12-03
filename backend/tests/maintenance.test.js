@@ -4,6 +4,7 @@
  */
 import app from "../server.js";
 import db from "../app/models/index.js";
+import { approvedDriverFields, destinationFields } from "./catalogueFixtures.js";
 import { syncTestDatabase } from "./helpers.js";
 import {
   createIssue,
@@ -11,6 +12,7 @@ import {
   createUser,
   createVehicle,
   getRequests,
+  getReturnedVehicles,
   getVehicleMaintenance,
   patchStatus,
   postRequest,
@@ -262,6 +264,56 @@ describe("Feature 14 — Vehicle Maintenance Management", () => {
       expect(found).toBeTruthy();
       expect(found.description).toBe("Brake inspection needed.");
       expect(found.status).toBe("Open");
+    });
+
+    it("Maintenance user sees a returned vehicle in their area", async () => {
+      const { token, maintenance, inAreaVehicle, outAreaVehicle } = await maintenanceWorld();
+      const requestor = await createUser({ role: "user", area_id: null });
+      const driver = await db.driver.create(approvedDriverFields());
+      const destination = await db.destination.create(destinationFields());
+      const trip = {
+        requestorUserId: requestor.id,
+        driverId: driver.id,
+        destinationId: destination.id,
+        startAt: new Date("2026-12-03T09:00:00"),
+        endAt: new Date("2026-12-03T17:00:00"),
+        passengerCount: 1,
+      };
+
+      await db.reservation.create({
+        ...trip,
+        status: "awaiting_vehicle",
+        vehicleId: inAreaVehicle.id,
+        return_history: "Dec 2, 2026 · 12:49 — Van 4 — Faulty brakes: will not stop",
+      });
+      await db.reservation.create({
+        ...trip,
+        status: "Returned",
+        vehicleId: outAreaVehicle.id,
+      });
+      await db.reservation.create({
+        ...trip,
+        status: "reserved",
+        vehicleId: inAreaVehicle.id,
+      });
+      const steeringVehicle = await createVehicle({ area_id: 1, name: "2012 VOLVO S60" });
+      await createIssue({
+        vehicle_id: steeringVehicle.id,
+        reservation_id: null,
+        reported_by: requestor.id,
+        issue_type: "Steering problem",
+        description: "it has an issue",
+        status: "Open",
+      });
+
+      const res = await getReturnedVehicles(app, token);
+
+      expect(res.status).toBe(200);
+      expect(res.body.map((vehicle) => vehicle.name)).toEqual(["2012 VOLVO S60"]);
+      expect(res.body[0].return_history).toContain("Steering problem");
+      expect(res.body.map((vehicle) => vehicle.id)).not.toContain(inAreaVehicle.id);
+      expect(res.body.map((vehicle) => vehicle.id)).not.toContain(outAreaVehicle.id);
+      expect(maintenance.area_id).toBe(1);
     });
 
     it("Vehicle has no maintenance requests", async () => {

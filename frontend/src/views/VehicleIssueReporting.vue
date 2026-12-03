@@ -3,8 +3,27 @@ import { computed, onMounted, ref } from "vue";
 import Utils from "../config/utils.js";
 import { canReportIssue, canReviewIssues } from "../config/roles.js";
 import issueServices from "../services/issueServices.js";
+import reservationServices from "../services/reservationServices.js";
+import checkoutServices from "../services/checkoutServices.js";
 
-const ISSUE_TYPES = ["Low Gas", "Dirty Vehicle", "Maintenance Needed"];
+const ISSUE_TYPES = [
+  "Low Gas",
+  "Dirty Vehicle",
+  "Maintenance Needed",
+  "Faulty brakes",
+  "Alignment issues",
+  "Steering problem",
+  "Tire failure",
+  "Engine failure",
+];
+const UNSAFE_ISSUE_TYPES = new Set([
+  "Maintenance Needed",
+  "Faulty brakes",
+  "Alignment issues",
+  "Steering problem",
+  "Tire failure",
+  "Engine failure",
+]);
 const STATUSES = ["Open", "In Progress", "Resolved"];
 
 const user = computed(() => Utils.getStore("user"));
@@ -25,6 +44,8 @@ const historyVehicleId = ref("");
 const historyIssues = ref([]);
 const historyLoaded = ref(false);
 const selectedIssue = ref(null);
+const checkedOutVehicleIds = ref(new Set());
+const checkedOutTrips = ref([]);
 const nextStatus = ref("");
 const editingId = ref(null);
 
@@ -116,6 +137,81 @@ async function saveIssue() {
     await loadIssues();
   } catch (error) {
     errorMessage.value = apiMessage(error, "Unable to update the vehicle issue.");
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadCheckedOutVehicles() {
+  if (!isRequestor.value) {
+    return;
+  }
+
+  try {
+    const list = await reservationServices.list();
+    const checkedOut = (Array.isArray(list.data) ? list.data : []).filter(
+      (row) => row.status === "Checked Out" && row.vehicleId,
+    );
+    const detailed = [];
+
+    for (const row of checkedOut) {
+      const res = await checkoutServices.getCheckoutReturn(row.id);
+      if (res.data?.reservation) {
+        detailed.push(res.data.reservation);
+      }
+    }
+
+    checkedOutTrips.value = detailed;
+    checkedOutVehicleIds.value = new Set(detailed.map((trip) => trip.vehicle_id));
+  } catch {
+    checkedOutTrips.value = [];
+    checkedOutVehicleIds.value = new Set();
+  }
+}
+
+function useCheckedOutTrip(trip) {
+  vehicleId.value = String(trip.vehicle_id);
+  reservationId.value = String(trip.reservation_id);
+}
+
+function vehicleLabel(issue) {
+  if (issue.vehicle_name) {
+    return issue.vehicle_name;
+  }
+
+  const trip = checkedOutTrips.value.find((row) => row.vehicle_id === issue.vehicle_id);
+  return trip?.vehicle_name || `Vehicle ${issue.vehicle_id}`;
+}
+
+function canReturnForMaintenance(issue) {
+  return (
+    UNSAFE_ISSUE_TYPES.has(issue.issue_type) &&
+    issue.status === "Open" &&
+    checkedOutVehicleIds.value.has(issue.vehicle_id)
+  );
+}
+
+async function returnForMaintenance(issue) {
+  const list = await reservationServices.list();
+  const trip = (Array.isArray(list.data) ? list.data : []).find(
+    (row) => row.status === "Checked Out" && row.vehicleId === issue.vehicle_id,
+  );
+
+  if (!trip) {
+    errorMessage.value = "No checked-out trip was found for this vehicle.";
+    return;
+  }
+
+  clearMessages();
+  loading.value = true;
+
+  try {
+    const res = await checkoutServices.returnVehicle(trip.id);
+    successMessage.value =
+      res.data?.message || "Vehicle returned. The trip is back with the assigning area for a replacement.";
+    await loadCheckedOutVehicles();
+  } catch (error) {
+    errorMessage.value = apiMessage(error, "Unable to return this vehicle.");
   } finally {
     loading.value = false;
   }
@@ -235,6 +331,7 @@ async function loadHistory() {
 
 onMounted(() => {
   loadIssues();
+  loadCheckedOutVehicles();
 });
 </script>
 
@@ -265,10 +362,22 @@ onMounted(() => {
     <v-card v-if="isRequestor" class="mb-6 pa-4" elevation="2">
       <v-card-title>{{ editingId ? "Edit a vehicle issue" : "Report a vehicle issue" }}</v-card-title>
       <v-card-text>
+        <v-alert v-if="checkedOutTrips.length" type="info" class="mb-4" data-testid="checked-out-vehicles">
+          <p class="mb-2">You have this vehicle checked out. Report a problem for this vehicle.</p>
+          <div v-for="trip in checkedOutTrips" :key="trip.reservation_id" class="mb-2">
+            <p>{{ trip.vehicle_name || `Vehicle ${trip.vehicle_id}` }} · reservation {{ trip.reservation_id }}</p>
+            <v-btn size="small" color="primary" variant="outlined" @click="useCheckedOutTrip(trip)">
+              Report this vehicle
+            </v-btn>
+          </div>
+        </v-alert>
+        <v-alert v-else type="info" class="mb-4">
+          You do not have a vehicle checked out. A report still needs the vehicle from your reservation.
+        </v-alert>
         <v-text-field
           id="vehicle-id"
           v-model="vehicleId"
-          label="Vehicle ID (from the Vehicles list)"
+          label="Vehicle ID for this report"
           type="number"
         />
         <v-text-field
@@ -319,6 +428,7 @@ onMounted(() => {
         <v-table v-if="issues.length" data-testid="my-issue-list">
           <thead>
             <tr>
+              <th>Vehicle</th>
               <th>Type</th>
               <th>Description</th>
               <th>Report date</th>
@@ -328,6 +438,7 @@ onMounted(() => {
           </thead>
           <tbody>
             <tr v-for="issue in issues" :key="issue.issue_id">
+              <td>{{ vehicleLabel(issue) }}</td>
               <td>{{ issue.issue_type }}</td>
               <td>{{ issue.description }}</td>
               <td>{{ issue.reported_date }}</td>
@@ -344,6 +455,16 @@ onMounted(() => {
                     <v-icon size="small">
                       {{ isIssueVisible(issue) ? "mdi-eye-off" : "mdi-eye" }}
                     </v-icon>
+                  </v-btn>
+                  <v-btn
+                    v-if="canReturnForMaintenance(issue)"
+                    size="small"
+                    color="primary"
+                    variant="elevated"
+                    class="oc-cta"
+                    @click="returnForMaintenance(issue)"
+                  >
+                    Return for maintenance
                   </v-btn>
                   <v-btn
                     icon

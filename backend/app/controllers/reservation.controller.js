@@ -1,5 +1,6 @@
 import { Op, col, fn, where } from "sequelize";
 import db from "../models/index.js";
+import { UNSAFE_ISSUE_TYPES } from "../issues/issueTypes.js";
 import logger from "../config/logger.js";
 import { getAccessibleReservationOrNull } from "../authorization/reservationAccess.js";
 import { notifyStatusChange, sendDuePreTripNotices } from "../services/reservationMail.js";
@@ -25,6 +26,9 @@ function reservationPayload(row) {
     noteText: row.noteText,
     status: row.status,
     vehicleId: row.vehicleId,
+    vehicleName: row.vehicle?.name ?? null,
+    returnDatetime: row.return_datetime ?? null,
+    returnHistory: row.return_history ?? null,
     preTripEmailSentAt: row.preTripEmailSentAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -134,6 +138,7 @@ exports.findAll = async (req, res) => {
 
   const rows = await Reservation.findAll({
     where,
+    include: [{ model: Vehicle, required: false }],
     order: [
       ["startAt", "ASC"],
       ["id", "ASC"],
@@ -215,6 +220,10 @@ exports.update = async (req, res) => {
 };
 
 exports.assign = async (req, res) => {
+  if (req.user?.role !== "admin" && req.user?.role !== "area_admin") {
+    return res.status(403).send({ message: "Forbidden! Admin access required." });
+  }
+
   if (!Object.prototype.hasOwnProperty.call(req.body ?? {}, "vehicleId")) {
     return res.status(400).send({ message: "vehicleId is required." });
   }
@@ -225,13 +234,28 @@ exports.assign = async (req, res) => {
     return undefined;
   }
 
-  const row = await getAccessibleReservationOrNull(req, id);
+  let row = await getAccessibleReservationOrNull(req, id);
+
+  if (req.user.role === "area_admin") {
+    row = await Reservation.findByPk(id, { include: [{ model: Vehicle, required: false }] });
+    if (row && (row.status !== "awaiting_vehicle" || row.vehicle?.area_id !== req.user.area_id)) {
+      return res.status(403).send({
+        message: "You can only assign a replacement for a vehicle returned to your area.",
+      });
+    }
+  }
 
   if (!row) {
     return res.status(404).send({ message: `Reservation with id=${id} not found.` });
   }
 
   const previousStatus = row.status;
+
+  if (row.status === "Checked Out" || row.status === "Returned") {
+    return res.status(409).send({
+      message: "A checked-out reservation cannot be assigned another vehicle.",
+    });
+  }
 
   if (req.body.vehicleId === null) {
     await row.update({ status: "awaiting_vehicle", vehicleId: null });
@@ -251,6 +275,20 @@ exports.assign = async (req, res) => {
 
   if (!vehicle) {
     return res.status(404).send({ message: `Vehicle with id=${vehicleId} not found.` });
+  }
+
+  if (req.user.role === "area_admin" && vehicle.area_id !== req.user.area_id) {
+    return res.status(403).send({ message: "You cannot assign a vehicle outside your area." });
+  }
+
+  const needsMaintenance = await db.vehicleIssue.findOne({
+    where: { vehicle_id: vehicleId, issue_type: { [Op.in]: UNSAFE_ISSUE_TYPES }, status: "Open" },
+  });
+
+  if (needsMaintenance || (row.status === "awaiting_vehicle" && vehicleId === row.vehicleId)) {
+    return res.status(409).send({
+      message: "Assign a different vehicle. This one needs maintenance.",
+    });
   }
 
   const conflict = await Reservation.findOne({

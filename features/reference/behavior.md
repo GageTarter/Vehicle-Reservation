@@ -64,9 +64,11 @@ They do **not** authorize new scope — implement only from `features/feature-*.
 | A requestor (`user` / `requestor`) can create, view, edit, and delete their own vehicle issues. Area/system admins update status only. | `/vehicleapi/issues` | Feature 13 |
 | Maintenance, area admin, and system admin may manage maintenance requests for vehicles in their area. | `/vehicleapi/maintenance-requests` | Feature 14 |
 | Maintenance, area_admin, and system_admin (`admin`) may view and record mileage and service. Other roles receive `403`. | `/vehicleapi` mileage and service-log routes | Feature 15 |
-| Area admins and maintenance users are limited to vehicles in their `area_id`. System admins can access all areas. | `403` for other areas | Feature 15 |
+| An admin can view and record mileage and service for every vehicle. An area admin can do that only for vehicles in their `area_id`. | `403` for an area admin in another area | Feature 15 |
 | Mileage requires a date and a non-negative number. Service records require a date and description. Missing vehicle is `404`. | Mileage and service POST validation | Feature 15 |
-| Mileage and service history is append-only. Lists show newest records first. | New POSTs create new rows; no edit/delete | Feature 15 |
+| The same vehicle, date, and mileage cannot be saved again. The same vehicle, service date, and description cannot be saved again. | `409` | Feature 15 |
+| A mileage or service log can be added for any existing vehicle the user may access, including a vehicle with no earlier service. | `GET /vehicleapi/mileage-vehicles` | Feature 15 |
+| A saved mileage or service log can be corrected. Lists show newest records first. Logs are not deleted. | `PATCH /vehicleapi/mileage-logs/:id` and `PATCH /vehicleapi/service-logs/:id` | Feature 15 |
 | A requestor can check out only their own assigned reservation. Checkout requires an assigned vehicle and status `Assigned`. | `POST /vehicleapi/reservations/:id/checkout` | Feature 12 |
 | Duplicate checkout is rejected; original checkout time is kept. | `409` | Feature 12 |
 | Only an area admin (own area) or system admin can mark a reservation `Returned`. Requestors receive `403`. | `POST /vehicleapi/reservations/:id/return` | Feature 12 |

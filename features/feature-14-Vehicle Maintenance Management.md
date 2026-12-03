@@ -2,7 +2,7 @@
 
 **Feature ID:** 14  
 **Branch pattern:** `feature/14-vehicle-maintenance-management`  
-**Status:** Draft  
+**Status:** Ready  
 **Created:** 2026-10-29  
 **Input:** OC Vehicle Scheduling System requirements  
 **Depends on:** Feature 1 — User Authentication, Vehicle Management, Vehicle Issue Reporting  
@@ -14,7 +14,7 @@
 
 ### US-14.1: View maintenance requests
 **As a** maintenance user  
-**I want to** view maintenance requests for vehicles in my assigned area  
+**I want to** view maintenance requests for every vehicle  
 **So that** I can keep track of vehicle problems that need attention  
 **Priority:** P1  
 **Independent test:** Open the maintenance request list and confirm that authorized requests are displayed  
@@ -51,7 +51,7 @@
 ## Functional Requirements
 
 -- **FR-001:** A user must be signed in to access maintenance management features.
--- **FR-002:** An authorized maintenance user must be able to view maintenance requests for vehicles they are permitted to manage.
+-- **FR-002:** A maintenance user must be able to view and manage maintenance requests for every vehicle, including vehicles outside the user's area.
 -- **FR-003:** A maintenance user must be able to create a maintenance request for an existing vehicle.
 -- **FR-004:** Every maintenance request must be associated with one vehicle.
 -- **FR-005:** A maintenance request may optionally be associated with an existing vehicle issue.
@@ -63,8 +63,10 @@
 -- **FR-011:** A system administrator must be able to view and manage maintenance requests across all areas.
 -- **FR-012:** The system must validate that the selected vehicle exists before creating a maintenance request.
 -- **FR-013:** If an issue is selected, the system must validate that the issue exists and is associated with the selected vehicle.
--- **FR-014:** The system must display the maintenance request's vehicle, description, and current status.
--- **FR-015:** The system must prevent unauthorized users from viewing or updating maintenance requests outside their permitted access.
+-- **FR-014:** The system must display the maintenance request's vehicle name and vehicle ID, description, and current status.
+-- **FR-015:** The system must prevent an area administrator from viewing or updating maintenance requests for vehicles outside their area. A maintenance user is not limited by area.
+-- **FR-016:** The maintenance view must list a vehicle that still needs maintenance when its reservation status is `Returned` or `awaiting_vehicle`, or when a requestor has reported an unsafe issue for it. Unsafe issue types are `Maintenance Needed`, `Faulty brakes`, `Alignment issues`, `Steering problem`, `Tire failure`, and `Engine failure`.
+-- **FR-017:** A vehicle leaves the returned-vehicle list once any maintenance request exists for that vehicle. It remains on the maintenance request list.
 
 ---
 
@@ -73,7 +75,7 @@
 - Feature 1 authentication and session handling MUST be implemented before this feature.
 - Vehicle Management provides the existing vehicle information.
 - Vehicle Issue Reporting provides the vehicle issues that may be associated with maintenance requests.
-- Maintenance users are authorized to manage maintenance requests.
+- A maintenance user can view and manage maintenance requests for every vehicle.
 - Area administrators can access maintenance requests for vehicles belonging to their area.
 - System administrators can access maintenance requests across all areas.
 - Each maintenance request is associated with one vehicle.
@@ -91,7 +93,8 @@
 - Invalid maintenance request status → `400`.
 - Maintenance request ID does not exist → `404`.
 - Unauthenticated caller → `401`.
-- User attempts to access a maintenance request outside their area → `403`.
+- Area administrator attempts to access a maintenance request for a vehicle outside their area → `403`.
+- Maintenance user views or updates a maintenance request for a vehicle outside their area → allowed.
 - User attempts to update a request without permission → `403`.
 - Maintenance request creation or update fails → no partial changes should be saved.
 - Maintenance request is already Completed → duplicate completion should not create duplicate records or unintended changes.
@@ -114,7 +117,7 @@ Maintenance requests belong to the vehicle they are associated with.
 
 | Rule | Requirement |
 |------|-------------|
-| **Maintenance user access** | An authorized maintenance user can view and manage permitted maintenance requests |
+| **Maintenance user access** | A maintenance user can view and manage maintenance requests for every vehicle |
 | **Area administrator access** | An area administrator can view and manage maintenance requests for vehicles in their area |
 | **System administrator access** | A system administrator can manage maintenance requests across all areas |
 | **Vehicle association** | Every maintenance request must belong to an existing vehicle |
@@ -122,7 +125,7 @@ Maintenance requests belong to the vehicle they are associated with.
 | **Status updates** | Only authorized users can update maintenance request statuses |
 | **Unauthenticated access** | Unauthenticated callers receive `401` |
 
-A user must not be allowed to access or update maintenance requests outside their permitted area by changing the maintenance request ID in an API request.
+An area administrator must not be allowed to access or update maintenance requests for a vehicle outside their area by changing the maintenance request ID in an API request. A maintenance user may access a maintenance request for any vehicle.
 
 ## Key Entities
 
@@ -141,6 +144,7 @@ All endpoints require authentication.
 | Method | Endpoint | Auth | Purpose |
 |--------|----------|------|---------|
 | `GET` | `/vehicleapi/maintenance-requests` | Maintenance User/Admin | View authorized maintenance requests |
+| `GET` | `/vehicleapi/maintenance-requests/returned-vehicles` | Maintenance User/Admin | View vehicles waiting for maintenance |
 | `GET` | `/vehicleapi/maintenance-requests/:id` | Maintenance User/Admin | View a specific maintenance request |
 | `POST` | `/vehicleapi/maintenance-requests` | Maintenance User/Admin | Create a maintenance request |
 | `PATCH` | `/vehicleapi/maintenance-requests/:id/status` | Maintenance User/Admin | Update a maintenance request status |
@@ -223,13 +227,14 @@ Follow the existing project's UI style and navigation conventions.
 ### [View: Vehicle Maintenance Management]
 
 - **Purpose:** Allow authorized maintenance users and administrators to view, create, and manage maintenance requests.
-- **Maintenance request list:** Show maintenance request ID, vehicle, description, status, and associated issue when available.
-- **Create request:** Provide a form to select a vehicle, optionally select an existing vehicle issue, and enter a maintenance description.
-- **Vehicle selection:** Display available vehicles that the user is authorized to manage.
+- **Returned vehicles:** Show each vehicle that still needs maintenance, with its name, vehicle ID, and why it came back. Choosing one fills the separate create-request form.
+- **Maintenance request list:** Show the vehicle name and vehicle ID, description, status, and associated issue when available.
+- **Create request:** Provide a separate form to select a vehicle, optionally select an existing vehicle issue, and enter a maintenance description.
+- **Vehicle selection:** A maintenance user may select any vehicle. An area administrator may select a vehicle in their area.
 - **Issue selection:** Allow the user to select an existing issue associated with the chosen vehicle. This field is optional.
 - **Status display:** Show the current maintenance request status.
 - **Status action:** Allow authorized users to change the status to `In Progress` or `Completed`.
-- **Vehicle maintenance information:** Allow users to view maintenance requests associated with a selected vehicle.
+- **Vehicle maintenance information:** In a separate vehicle-history section, allow users to view maintenance requests associated with a selected vehicle.
 - **Loading:** Display a loading indicator while maintenance information is retrieved.
 - **Success:** Display a confirmation when a maintenance request is created or updated.
 - **Error:** Display API errors in the project's standard error component.
@@ -269,7 +274,8 @@ Relevant maintenance request statuses:
 - Each maintenance request belongs to one vehicle.
 - A maintenance request may be associated with one vehicle issue.
 - A vehicle issue may be associated with a maintenance request.
-- Maintenance requests are accessed according to the area associated with their vehicle.
+- A maintenance user can access maintenance requests for every vehicle.
+- An area administrator can access maintenance requests only for vehicles in their area.
 
 ---
 
@@ -281,8 +287,8 @@ Relevant maintenance request statuses:
 
 - **Given** I am signed in as an authorized maintenance user
 - **When** I open the maintenance management view
-- **Then** I can see maintenance requests for vehicles I am permitted to manage
-- **And** each request displays its vehicle, description, and status
+- **Then** I can see maintenance requests for every vehicle, including a vehicle outside my area
+- **And** each request displays its vehicle name, vehicle ID, description, and status
 
 #### Scenario: Area administrator views maintenance requests
 
@@ -297,6 +303,15 @@ Relevant maintenance request statuses:
 - **And** no maintenance requests exist for my permitted vehicles
 - **When** I open the maintenance management view
 - **Then** the system displays an appropriate empty state
+
+#### Scenario: Maintenance user sees a returned vehicle that still needs maintenance
+
+- **Given** I am signed in as a maintenance user
+- **And** a vehicle was returned or has an open unsafe issue from a requestor
+- **And** that vehicle does not yet have a maintenance request
+- **When** I open the maintenance management view
+- **Then** I can see that vehicle, including one outside my area
+- **And** a vehicle that already has a maintenance request is not in the returned-vehicle list
 
 ### US-14.2 — Create a maintenance request
 
@@ -420,6 +435,7 @@ Each scenario above must map to at least one automated test.
 | US-14.1 | Area administrator views maintenance requests | `frontend/tests/VehicleMaintenance.test.js` | `it("Area administrator views maintenance requests")` |
 | US-14.1 | No maintenance requests are available | `backend/tests/maintenance.test.js` | `it("No maintenance requests are available")` |
 | US-14.1 | No maintenance requests are available | `frontend/tests/VehicleMaintenance.test.js` | `it("No maintenance requests are available")` |
+| US-14.1 | Maintenance user sees a returned vehicle that still needs maintenance | `backend/tests/maintenance.test.js` | `it("Maintenance user sees a returned vehicle in their area")` |
 | US-14.2 | Maintenance user creates a maintenance request | `backend/tests/maintenance.test.js` | `it("Maintenance user creates a maintenance request")` |
 | US-14.2 | Maintenance user creates a maintenance request | `frontend/tests/VehicleMaintenance.test.js` | `it("Maintenance user creates a maintenance request")` |
 | US-14.2 | Maintenance user creates a request linked to an issue | `backend/tests/maintenance.test.js` | `it("Maintenance user creates a request linked to an issue")` |
