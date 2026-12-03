@@ -97,7 +97,7 @@
 -- **FR-024:** A requestor can edit the vehicle, reservation, issue type, and description of an issue they reported.
 -- **FR-025:** A requestor must not be able to edit an issue reported by another user.
 -- **FR-026:** A requestor edit must not change the issue status. Status updates remain administrator-only.
--- **FR-021:** A requestor can delete an issue they reported.
+-- **FR-021:** A requestor can delete an issue they reported. Maintenance requests linked to that issue are deleted with it.
 -- **FR-022:** A requestor must not be able to delete an issue reported by another user.
 
 ### Administrator
@@ -453,6 +453,17 @@ Relevant issue status values for this feature:
 - **When** I delete that issue
 - **Then** the system removes the issue
 - **And** it no longer appears in my issue list
+- **And** maintenance requests linked to that issue are removed
+
+#### Scenario: Requestor delete removes maintenance for that issue
+
+- **Given** I am signed in as a requestor
+- **And** I have reported an issue
+- **And** a maintenance request is linked to that issue
+- **And** another maintenance request has no issue
+- **When** I delete my issue
+- **Then** the linked maintenance request is removed
+- **And** the maintenance request with no issue remains
 
 #### Scenario: Requestor cannot delete another user's issue
 
@@ -550,6 +561,7 @@ Each scenario above must map to at least one automated test.
 | US-13.3 | Requestor edits a reported issue | `frontend/tests/VehicleIssueReporting.test.js` | `it("Requestor edits a reported issue")` |
 | US-13.3 | Requestor cannot edit another user's issue | `backend/tests/issues.test.js` | `it("Requestor cannot edit another user's issue")` |
 | US-13.4 | Requestor deletes a reported issue | `backend/tests/issues.test.js` | `it("Requestor deletes a reported issue")` |
+| US-13.4 | Requestor delete removes maintenance for that issue | `backend/tests/issues.test.js` | `it("Requestor delete removes maintenance for that issue")` |
 | US-13.4 | Requestor deletes a reported issue | `frontend/tests/VehicleIssueReporting.test.js` | `it("Requestor deletes a reported issue")` |
 | US-13.4 | Requestor cannot delete another user's issue | `backend/tests/issues.test.js` | `it("Requestor cannot delete another user's issue")` |
 | US-13.5 | Area administrator views issues for their area | `backend/tests/issues.test.js` | `it("Area administrator views issues for their area")` |

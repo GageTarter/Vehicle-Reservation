@@ -60,6 +60,10 @@ async function loadReturnedVehicles() {
   }
 }
 
+const activeRequests = computed(() =>
+  requests.value.filter((row) => row.status !== "Completed")
+);
+
 function statusColor(status) {
   if (status === "Completed" || status === "Resolved" || status === "Returned") {
     return "success";
@@ -297,15 +301,15 @@ onMounted(() => {
       <v-card-title class="pt-4">Maintenance requests</v-card-title>
       <v-card-text class="pt-0">
         <v-alert
-          v-if="!loading && requests.length === 0"
+          v-if="!loading && activeRequests.length === 0"
           type="info"
           variant="tonal"
           data-testid="empty-requests"
         >
           No maintenance requests are available.
         </v-alert>
-        <div v-if="requests.length" data-testid="request-list">
-          <div v-for="row in requests" :key="row.maintenance_request_id" class="py-3">
+        <div v-if="activeRequests.length" data-testid="request-list">
+          <div v-for="row in activeRequests" :key="row.maintenance_request_id" class="py-3">
             <div class="d-flex align-center justify-space-between ga-3">
               <div>
                 <div class="text-subtitle-1">

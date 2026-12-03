@@ -61,7 +61,7 @@ They do **not** authorize new scope — implement only from `features/feature-*.
 | Admins can send day-before pickup emails for `reserved` trips starting tomorrow (UTC). Each trip is emailed at most once (`preTripEmailSentAt`). | `POST /vehicles/reservations/pre-trip-notices` | Feature 10 |
 | **Need Vehicle** includes **Send pickup notices**, which shows `Sent <n> pickup notices.` | `RequestServicing.vue` | Feature 10 |
 | Admins can open a Monday-start UTC **Weekly calendar** of overlapping reservations with status and vehicle. Requestors get `403` / are redirected home. | `GET /vehicles/reservations/calendar`, route `calendar` | Feature 11 |
-| A requestor (`user` / `requestor`) can create, view, edit, and delete their own vehicle issues. Area/system admins update status only. | `/vehicleapi/issues` | Feature 13 |
+| A requestor (`user` / `requestor`) can create, view, edit, and delete their own vehicle issues. Deleting an issue also deletes maintenance requests linked to it. Area/system admins update status only. | `/vehicleapi/issues` | Feature 13 |
 | Maintenance, area admin, and system admin may manage maintenance requests for vehicles in their area. | `/vehicleapi/maintenance-requests` | Feature 14 |
 | Maintenance, area_admin, and system_admin (`admin`) may view and record mileage and service. Other roles receive `403`. | `/vehicleapi` mileage and service-log routes | Feature 15 |
 | An admin can view and record mileage and service for every vehicle. An area admin can do that only for vehicles in their `area_id`. | `403` for an area admin in another area | Feature 15 |
