@@ -25,31 +25,36 @@ const shouldAlterSchema =
 
 const syncOptions = shouldAlterSchema ? { alter: true } : {};
 
-async function dropExtraUniqueIndexes() {
+async function dropNumberedUniqueIndexes(table, namePattern) {
   const [tables] = await db.sequelize.query("SHOW TABLES");
-  const hasUsers = tables.some((row) => Object.values(row)[0] === "users");
+  const hasTable = tables.some((row) => Object.values(row)[0] === table);
 
-  if (!hasUsers) {
+  if (!hasTable) {
     return;
   }
 
-  const [indexes] = await db.sequelize.query("SHOW INDEX FROM `users`");
+  const [indexes] = await db.sequelize.query(`SHOW INDEX FROM \`${table}\``);
   const seen = new Set();
-  const extraName = /^(googleId|email)(_\d+)?$/;
 
   for (const index of indexes) {
     if (
       index.Non_unique !== 0 ||
       index.Key_name === "PRIMARY" ||
       seen.has(index.Key_name) ||
-      !extraName.test(index.Key_name)
+      !namePattern.test(index.Key_name)
     ) {
       continue;
     }
 
     seen.add(index.Key_name);
-    await db.sequelize.query(`ALTER TABLE \`users\` DROP INDEX \`${index.Key_name}\``);
+    await db.sequelize.query(`ALTER TABLE \`${table}\` DROP INDEX \`${index.Key_name}\``);
   }
+}
+
+async function dropExtraUniqueIndexes() {
+  await dropNumberedUniqueIndexes("users", /^(googleId|email)(_\d+)?$/);
+  await dropNumberedUniqueIndexes("destinations", /^(name)_\d+$/);
+  await dropNumberedUniqueIndexes("areas", /^(name|areas_name)_\d+$/);
 }
 
 if (process.env.NODE_ENV !== "test") {
