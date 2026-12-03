@@ -24,6 +24,7 @@ vi.mock("../src/services/authServices.js", () => ({
   default: {
     googleSignIn: vi.fn(),
     logoutUser: vi.fn(),
+    toggleRole: vi.fn(),
   },
 }));
 
@@ -77,16 +78,47 @@ describe("Feature 2 — User Management", () => {
 
   describe("US-2.1 — View my account", () => {
     it("User views account", async () => {
-      const { wrapper } = await mountShell("/");
-
-      await button(wrapper, "My account")[0].trigger("click");
-      await flushPromises();
+      const { wrapper } = await mountShell("/account");
 
       expect(accountServices.getAccount).toHaveBeenCalled();
       expect(wrapper.text()).toContain("jane@example.com");
       expect(wrapper.text()).toContain("Jane");
       expect(wrapper.text()).toContain("Doe");
       expect(wrapper.text()).toContain("user");
+    });
+
+    it("Account button switches the displayed role", async () => {
+      authServices.toggleRole
+        .mockResolvedValueOnce({ data: { ...jane, role: "admin" } })
+        .mockResolvedValueOnce({ data: { ...jane, role: "area_admin" } })
+        .mockResolvedValueOnce({ data: { ...jane, role: "maintenance" } })
+        .mockResolvedValueOnce({ data: { ...jane, role: "user" } });
+      const { wrapper } = await mountShell("/account");
+
+      expect(wrapper.get(".v-chip").text()).toBe("user");
+
+      await button(wrapper, "Switch to admin")[0].trigger("click");
+      await flushPromises();
+
+      expect(wrapper.get(".v-chip").text()).toBe("admin");
+      expect(Utils.getStore("user").role).toBe("admin");
+      expect(wrapper.text()).toContain("Switch to area_admin");
+
+      await button(wrapper, "Switch to area_admin")[0].trigger("click");
+      await flushPromises();
+      expect(wrapper.get(".v-chip").text()).toBe("area_admin");
+      expect(wrapper.text()).toContain("Switch to maintenance");
+
+      await button(wrapper, "Switch to maintenance")[0].trigger("click");
+      await flushPromises();
+      expect(wrapper.get(".v-chip").text()).toBe("maintenance");
+      expect(wrapper.text()).toContain("Switch to user");
+
+      await button(wrapper, "Switch to user")[0].trigger("click");
+      await flushPromises();
+      expect(wrapper.get(".v-chip").text()).toBe("user");
+      expect(wrapper.text()).toContain("Switch to admin");
+      expect(authServices.toggleRole).toHaveBeenCalledTimes(4);
     });
   });
 

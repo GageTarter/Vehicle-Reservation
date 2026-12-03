@@ -20,7 +20,7 @@
 **Acceptance scenarios:** see ### US-1.1 under Acceptance Criteria
 
 ### US-1.2: Sign in with Google (existing account)
-**As a** registered user or admin
+**As a** registered user, admin, area admin, or maintenance user
 **I want to** sign in with the same Google account
 **So that** I can access the screens my role allows with a session
 
@@ -55,13 +55,13 @@
 **Independent test:** Navigate to a protected route without a session → redirect to login; API without token → `401`
 **Acceptance scenarios:** see ### US-1.5 under Acceptance Criteria
 
-### US-1.6: Distinguish admins from users
+### US-1.6: Distinguish admins from other roles
 **As the** application
-**I want to** carry a role on every session and expose a reusable admin guard
-**So that** Features that edit data can only be accessed by admin
+**I want to** carry one role on every session (`user`, `admin`, `area_admin`, or `maintenance`) and expose a reusable admin guard
+**So that** features that require an admin allow only `admin`
 
 **Priority:** P1
-**Independent test:** Call a route wrapped in `requireAdmin` as a user → `403`; as an admin → `200`
+**Independent test:** Call a route wrapped in `requireAdmin` as `user`, `area_admin`, or `maintenance` → `403`; as an admin → `200`
 **Acceptance scenarios:** see ### US-1.6 under Acceptance Criteria
 
 ---
@@ -77,12 +77,13 @@
 - **FR-005**: Session lifetime MUST be **24 hours** from creation.
 - **FR-006**: Login MUST reuse a non-expired session for the same user when one already exists.
 - **FR-007**: That new user MUST get role `user`. The endpoint MUST ignore any `role` in the body.
-- **FR-008**: Admin accounts MUST be created only by a seed script that sets `role` to `admin` for a known Google email or `googleId`. There is no public promote endpoint. The admin signs in with that Google account.
+- **FR-008**: A seed script MUST be able to set `role` to `admin` for a known Google email or `googleId`. The admin signs in with that Google account. Sign-in MUST still ignore any `role` in the body.
 - **FR-009**: Every authenticated request MUST resolve to exactly one user via `req.user.id` from the session token, and MUST expose `req.user.role`.
 - **FR-010**: The backend MUST export a reusable `requireAdmin` middleware from `backend/app/authorization/authorization.js` that rejects non-admin callers with `403`.
 - **FR-011**: The success payload MUST still include `role`.
 - **FR-012**: Store `email` from the verified token.
 - **FR-013**: Reject the token when `email_verified` is not true, with `401` and no user row created.
+- **FR-014**: A signed-in user MUST be able to switch their own role. Each call advances the stored role one step: `user` → `admin` → `area_admin` → `maintenance` → `user`. The endpoint MUST ignore any `role` in the body. The response is `200` with the session payload, the updated `role`, and the same token. Feature 2 places this control on the account page.
 
 ---
 
@@ -99,8 +100,9 @@
 - Missing or expired token on a protected API → `401`; the frontend clears the session and redirects to login.
 - `email_verified` is false → `401`, no user row.
 - Same `sub` already exists → sign in (`200`), do not return duplicate-email `400`.
-- Body contains `"role": "admin"` on first sign-in → stored role is still `user`.
-- A user calling an admin-guarded route → `403` (role guard), which is distinct from the `404` used for another user's row.
+- Body contains `"role": "admin"`, `"role": "area_admin"`, or `"role": "maintenance"` on first sign-in → stored role is still `user`.
+- Body contains a `role` on `POST /vehicles/auth/role` → the server still advances one step in the cycle and does not store the body value.
+- A `user`, `area_admin`, or `maintenance` caller on an admin-guarded route → `403` (role guard), which is distinct from the `404` used for another user's row.
 
 ## Success Criteria
 
@@ -119,7 +121,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 |------|-------------|
 | **Identity** | Every authenticated request resolves to one user through the Session row; `req.user = { id, role }` |
 | **Role source** | Role comes from the joined `users` row, never from the request body or a client header |
-| **Self-service writes** | The first Google sign-in creates only `user` accounts |
+| **Self-service writes** | The first Google sign-in creates only `user` accounts. A signed-in user may advance only their own role one step: `user` → `admin` → `area_admin` → `maintenance` → `user` |
 | **Cross-user rows** | No endpoint in this feature returns another user's profile or session |
 | **Role guard vs ownership** | Admin-only *collections* → `403` via `requireAdmin`. Another user's *row* → `404` (do not confirm existence). Later features follow this split. |
 | **Implementation** | `authenticate` and `requireAdmin` live in `backend/app/authorization/authorization.js` — controllers must not re-implement either check |
@@ -131,6 +133,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 | Method | Endpoint | Auth | Purpose |
 |--------|----------|------|---------|
 | `POST` | `/vehicles/auth/google` | No | Verify the Google ID token, create or reuse the user, return the session payload |
+| `POST` | `/vehicles/auth/role` | Yes | Advance the signed-in user's role one step: `user` → `admin` → `area_admin` → `maintenance` → `user` |
 | `POST` | `/vehicles/logout` | Yes | Invalidate the current session token |
 
 **Google Auth POST body:**
@@ -157,7 +160,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 | `201` | First sign-in created the user and a session |
 | `200` | Existing user signed in, or logout |
 | `401` | Bad Google token, unverified email, missing app token, expired app token |
-| `403` | Authenticated but role is not `admin` on a `requireAdmin` route |
+| `403` | Authenticated but role is not `admin` on a `requireAdmin` route. `user`, `area_admin`, and `maintenance` all receive this response |
 
 ---
 
@@ -171,7 +174,8 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 ### [View: Home placeholder] — route name `home`
 *   Minimal protected landing page shown after a successful sign-in.
 *   Displays a welcome message using the user's first name.
-*   Displays the signed-in role as a `<v-chip>` so the admin/user distinction is demonstrable before later features add real screens.
+*   Displays the signed-in role as a `<v-chip>` (`user`, `admin`, `area_admin`, or `maintenance`).
+*   Feature 2 moves the role switch onto the account page. One button advances that role one step and is labeled with the next role: **Switch to admin**, **Switch to area_admin**, **Switch to maintenance**, or **Switch to user**. The button calls `POST /vehicles/auth/role`, stores the response, and updates the role chip. A failed switch renders the account page error alert.
 *   **Sign out** button on this page (standalone `v-btn`; moves into `MenuBar` when a later feature introduces app chrome).
 *   **No `MenuBar`** anywhere in Feature 1 — auth pages and this placeholder use a full-screen layout only.
 
@@ -181,7 +185,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 
 ## Key Entities
 
-- **User**: a Google-backed account with `googleId`, email, name, and role `user` or `admin`.
+- **User**: a Google-backed account with `googleId`, email, name, and exactly one role: `user`, `admin`, `area_admin`, or `maintenance`.
 - **Session**: a server-side record tying a JWT token to a user; expires 24 hours after creation.
 
 ---
@@ -196,7 +200,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 | `fName` | STRING | From `given_name`; may be empty |
 | `lName` | STRING | From `family_name`; may be empty |
 | `email` | STRING | Required, unique |
-| `role` | STRING(20) | Required; `user` or `admin`; defaults to `user` |
+| `role` | STRING(20) | Required; exactly one of `user`, `admin`, `area_admin`, or `maintenance`; defaults to `user` |
 
 ### `sessions` table
 | Field | Type | Rules |
@@ -232,7 +236,7 @@ Associations are wired in `backend/app/models/index.js`, not in controllers.
 
 #### Scenario: First sign-in ignores a role supplied in the request body
 *   **Given** no user exists for Google subject `google-sub-sneaky`
-*   **When** I POST `/vehicles/auth/google` with a verified ID token for that subject and `"role": "admin"`
+*   **When** I POST `/vehicles/auth/google` with a verified ID token for that subject and a body `role` of `admin`, `area_admin`, or `maintenance`
 *   **Then** the API returns `201`
 *   **And** the returned `role` is `user`
 *   **And** the stored user record has role `user`
@@ -322,7 +326,7 @@ Associations are wired in `backend/app/models/index.js`, not in controllers.
 
 ---
 
-### US-1.6 — Distinguish admins from users
+### US-1.6 — Distinguish admins from other roles
 
 #### Scenario: Seeded admin signs in with Google and receives the admin role
 *   **Given** an admin account has been created by the seed script for Google subject `google-sub-admin`
@@ -335,10 +339,51 @@ Associations are wired in `backend/app/models/index.js`, not in controllers.
 *   **When** I send a request to a route wrapped in `requireAdmin`
 *   **Then** the API returns `403` with `{ "message": "Forbidden! Admin access required." }`
 
+#### Scenario: Area admin is rejected by the admin guard
+*   **Given** I am signed in as an `area_admin`
+*   **When** I send a request to a route wrapped in `requireAdmin`
+*   **Then** the API returns `403` with `{ "message": "Forbidden! Admin access required." }`
+
+#### Scenario: Maintenance user is rejected by the admin guard
+*   **Given** I am signed in as `maintenance`
+*   **When** I send a request to a route wrapped in `requireAdmin`
+*   **Then** the API returns `403` with `{ "message": "Forbidden! Admin access required." }`
+
 #### Scenario: Admin passes the admin guard
 *   **Given** I am signed in as an admin
 *   **When** I send a request to a route wrapped in `requireAdmin`
 *   **Then** the request is allowed through to the controller
+
+#### Scenario: Signed-in user switches to admin
+*   **Given** I am signed in as a user
+*   **When** I POST `/vehicles/auth/role` with my session token and `{ "role": "user" }`
+*   **Then** the API returns `200` with `role` `admin` and the same token
+*   **And** the stored user role is `admin`
+
+#### Scenario: Signed-in admin switches to area admin
+*   **Given** I am signed in as an admin
+*   **When** I POST `/vehicles/auth/role` with my session token and `{ "role": "user" }`
+*   **Then** the API returns `200` with `role` `area_admin` and the same token
+*   **And** the stored user role is `area_admin`
+
+#### Scenario: Signed-in area admin switches to maintenance
+*   **Given** I am signed in as an `area_admin`
+*   **When** I POST `/vehicles/auth/role` with my session token and `{ "role": "admin" }`
+*   **Then** the API returns `200` with `role` `maintenance` and the same token
+*   **And** the stored user role is `maintenance`
+
+#### Scenario: Signed-in maintenance user switches to user
+*   **Given** I am signed in as `maintenance`
+*   **When** I POST `/vehicles/auth/role` with my session token
+*   **Then** the API returns `200` with `role` `user`
+*   **And** the stored user role is `user`
+
+#### Scenario: Role switch without a token is rejected
+*   **Given** I have no session token
+*   **When** I POST `/vehicles/auth/role`
+*   **Then** the API returns `401` with `{ "message": "Unauthorized! No token provided." }`
+
+The home-page button scenario moved to Feature 2 (`Account button switches the displayed role`). That account button uses the same four-role cycle.
 
 ---
 
@@ -363,7 +408,14 @@ Each scenario above must map to at least one automated test.
 | US-1.5 | Protected API request without a token | `backend/tests/authenticate.test.js` | `Protected API request without a token` |
 | US-1.6 | Seeded admin signs in with Google and receives the admin role | `backend/tests/auth.test.js` | `Seeded admin signs in with Google and receives the admin role` |
 | US-1.6 | User is rejected by the admin guard | `backend/tests/authenticate.test.js` | `User is rejected by the admin guard` |
+| US-1.6 | Area admin is rejected by the admin guard | `backend/tests/authenticate.test.js` | `Area admin is rejected by the admin guard` |
+| US-1.6 | Maintenance user is rejected by the admin guard | `backend/tests/authenticate.test.js` | `Maintenance user is rejected by the admin guard` |
 | US-1.6 | Admin passes the admin guard | `backend/tests/authenticate.test.js` | `Admin passes the admin guard` |
+| US-1.6 | Signed-in user switches to admin | `backend/tests/auth.test.js` | `Signed-in user switches to admin` |
+| US-1.6 | Signed-in admin switches to area admin | `backend/tests/auth.test.js` | `Signed-in admin switches to area admin` |
+| US-1.6 | Signed-in area admin switches to maintenance | `backend/tests/auth.test.js` | `Signed-in area admin switches to maintenance` |
+| US-1.6 | Signed-in maintenance user switches to user | `backend/tests/auth.test.js` | `Signed-in maintenance user switches to user` |
+| US-1.6 | Role switch without a token is rejected | `backend/tests/auth.test.js` | `Role switch without a token is rejected` |
 
 ---
 
@@ -387,12 +439,12 @@ Do not implement behavior not in this spec.
 
 ## Definition of Done
 
-*   [x] Backend and frontend implemented per this spec (**FR-001**–**FR-013** satisfied)
-*   [ ] **Success Criteria (SC-001**–**SC-004)** met
+*   [x] Backend and frontend implemented per this spec (**FR-001**–**FR-014** satisfied), including the four-role cycle
+*   [x] **Success Criteria (SC-001**–**SC-004)** met
 *   [x] All mapped tests pass (`npm test`)
-*   [x] Test Coverage Map complete (16 scenarios, 16 matching `it` names)
-*   [x] `features/reference/data-model.md` updated — `users`, `sessions`
-*   [x] `features/reference/api.md` updated — `POST /vehicles/auth/google` and logout
+*   [x] Test Coverage Map complete (23 scenarios, 23 matching `it` names). The home role-switch button scenario stays on Feature 2.
+*   [x] `features/reference/data-model.md` updated — `users.role` is `user`, `admin`, `area_admin`, or `maintenance`
+*   [x] `features/reference/api.md` updated — `POST /vehicles/auth/google`, four-role switch, and logout
 *   [x] `features/reference/behavior.md` updated — identity, session, access, validation, UI rules
 
 ---

@@ -31,6 +31,26 @@ async function postGoogle(idToken, extra = {}) {
     .send({ idToken, ...extra });
 }
 
+async function signInWithRole(role) {
+  const googleId = `google-sub-${role}`;
+  await db.user.create({
+    googleId,
+    email: `${role}@example.com`,
+    fName: "Ada",
+    lName: "Min",
+    role,
+  });
+  verifyGoogleIdToken.mockResolvedValue({
+    sub: googleId,
+    email: `${role}@example.com`,
+    email_verified: true,
+    given_name: "Ada",
+    family_name: "Min",
+    iss: "https://accounts.google.com",
+  });
+  return postGoogle(`${role}-token`);
+}
+
 describe("Feature 1 — Google Authentication", () => {
   beforeEach(async () => {
     verifyGoogleIdToken.mockReset();
@@ -143,7 +163,7 @@ describe("Feature 1 — Google Authentication", () => {
     });
   });
 
-  describe("US-1.6 — Distinguish admins from users", () => {
+  describe("US-1.6 — Distinguish admins from other roles", () => {
     it("Seeded admin signs in with Google and receives the admin role", async () => {
       await seedAdmin({
         googleId: "google-sub-admin",
@@ -164,6 +184,72 @@ describe("Feature 1 — Google Authentication", () => {
 
       expect(response.status).toBe(200);
       expect(response.body.role).toBe("admin");
+    });
+
+    it("Signed-in user switches to admin", async () => {
+      verifyGoogleIdToken.mockResolvedValue(janePayload);
+      const signedIn = await postGoogle("jane-token");
+
+      const response = await request(app)
+        .post("/vehicles/auth/role")
+        .set("Authorization", `Bearer ${signedIn.body.token}`)
+        .send({ role: "user" });
+      const stored = await db.user.findByPk(signedIn.body.userId);
+
+      expect(response.status).toBe(200);
+      expect(response.body.role).toBe("admin");
+      expect(response.body.token).toBe(signedIn.body.token);
+      expect(stored.role).toBe("admin");
+    });
+
+    it("Signed-in admin switches to area admin", async () => {
+      const signedIn = await signInWithRole("admin");
+
+      const response = await request(app)
+        .post("/vehicles/auth/role")
+        .set("Authorization", `Bearer ${signedIn.body.token}`)
+        .send({ role: "user" });
+      const stored = await db.user.findByPk(signedIn.body.userId);
+
+      expect(response.status).toBe(200);
+      expect(response.body.role).toBe("area_admin");
+      expect(response.body.token).toBe(signedIn.body.token);
+      expect(stored.role).toBe("area_admin");
+    });
+
+    it("Signed-in area admin switches to maintenance", async () => {
+      const signedIn = await signInWithRole("area_admin");
+
+      const response = await request(app)
+        .post("/vehicles/auth/role")
+        .set("Authorization", `Bearer ${signedIn.body.token}`)
+        .send({ role: "admin" });
+      const stored = await db.user.findByPk(signedIn.body.userId);
+
+      expect(response.status).toBe(200);
+      expect(response.body.role).toBe("maintenance");
+      expect(response.body.token).toBe(signedIn.body.token);
+      expect(stored.role).toBe("maintenance");
+    });
+
+    it("Signed-in maintenance user switches to user", async () => {
+      const signedIn = await signInWithRole("maintenance");
+
+      const response = await request(app)
+        .post("/vehicles/auth/role")
+        .set("Authorization", `Bearer ${signedIn.body.token}`);
+      const stored = await db.user.findByPk(signedIn.body.userId);
+
+      expect(response.status).toBe(200);
+      expect(response.body.role).toBe("user");
+      expect(stored.role).toBe("user");
+    });
+
+    it("Role switch without a token is rejected", async () => {
+      const response = await request(app).post("/vehicles/auth/role");
+
+      expect(response.status).toBe(401);
+      expect(response.body).toEqual({ message: "Unauthorized! No token provided." });
     });
   });
 });

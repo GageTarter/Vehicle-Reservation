@@ -13,6 +13,17 @@ export async function createTestRouter(initialPath = "/") {
       { path: "/", name: "home", component: { template: "<div>Home</div>" } },
       { path: "/login", name: "login", component: { template: "<div>Login</div>" } },
       { path: "/register", name: "register", component: { template: "<div>Register</div>" } },
+      { path: "/emails", name: "emails", component: { template: "<div>Emails</div>" } },
+      {
+        path: "/area-instructions",
+        name: "areaInstructions",
+        component: { template: "<div>Instructions</div>" },
+      },
+      {
+        path: "/notification-history",
+        name: "notificationHistory",
+        component: { template: "<div>History</div>" },
+      },
     ],
   });
 

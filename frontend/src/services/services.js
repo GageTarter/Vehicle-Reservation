@@ -3,7 +3,7 @@ import Utils from "../config/utils.js";
 import router from "../router.js";
 
 const apiClient = axios.create({
-  baseURL: import.meta.env.DEV ? "http://localhost:3200/" : "/",
+  baseURL: import.meta.env.DEV ? "http://localhost:3200/" : "/seiv2026/p4/t5/",
   withCredentials: true,
 });
 
@@ -26,7 +26,10 @@ apiClient.interceptors.response.use(
   (error) => {
     const message = error.response?.data?.message || "";
 
-    if (error.response?.status === 401 || /Unauthorized/i.test(message)) {
+    const url = error.config?.url || "";
+    const isLogout = /logout/i.test(url);
+
+    if (!isLogout && (error.response?.status === 401 || /Unauthorized/i.test(message))) {
       Utils.removeItem("user");
       if (router.hasRoute("login")) {
         router.push({ name: "login" });
