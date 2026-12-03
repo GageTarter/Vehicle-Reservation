@@ -9,7 +9,7 @@ Auth routes are mounted at `/vehicles`. The starter health check stays at `/api/
 | Method | Path | Auth | Purpose | Introduced |
 |--------|------|------|---------|------------|
 | `POST` | `/vehicles/auth/google` | No | Verify a Google ID token, create or reuse the user, return the session payload | Feature 1 |
-| `POST` | `/vehicles/auth/role` | Yes | Switch the signed-in user's role between `user` and `admin` | Feature 1 |
+| `POST` | `/vehicles/auth/role` | Yes | Advance the signed-in user's role one step: `user` → `admin` → `area_admin` → `maintenance` → `user` | Feature 1 |
 | `POST` | `/vehicles/logout` | Yes | Invalidate the current session token | Feature 1 |
 | `GET` | `/vehicles/me` | Yes | Return the signed-in user's account | Feature 2 |
 | `PUT` | `/vehicles/me` | Yes | Update `fName` and `lName` for the signed-in user | Feature 2 |
@@ -68,7 +68,7 @@ Success (flat JSON):
 
 Header: `Authorization: Bearer <token>`. No request body is required. A `role` in the body is ignored.
 
-`admin` is stored as `user`. Any other stored role is stored as `admin`. The token does not change.
+Each call stores the next role in `user` → `admin` → `area_admin` → `maintenance` → `user`. The token does not change.
 
 Success is the same session payload as Google sign-in, with the updated `role`.
 
