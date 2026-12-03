@@ -39,7 +39,7 @@ export function canManageMileage(user) {
 }
 
 export function canManageUsers(user) {
-  return roleOf(user) === "admin" || roleOf(user) === "area_admin";
+  return roleOf(user) === "admin";
 }
 
 export function canManageAreaTools(user) {

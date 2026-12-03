@@ -17,8 +17,8 @@ They do **not** authorize new scope — implement only from `features/feature-*.
 | `email_verified` must be `true` or the sign-in is rejected and no user row is created. | `401` `{ "message": "Google sign-in failed." }` | Feature 1 |
 | The first verified `sub` creates a `user`. Later sign-ins for that `sub` reuse the account. | `201` on create, `200` on return. A repeated `sub` is not a duplicate-email `400`. | Feature 1 |
 | Self-service sign-in cannot choose a role. | Request `role` is ignored. New rows are `user`. | Feature 1 |
-| The seed script creates the first admin. An `admin` or `area_admin` can later set one role. | `npm run seed:admin` sets the first `admin`. `PUT /vehicles/users/:id/role` writes only `role`. | Feature 1, Feature 2 |
-| A signed-in user can switch their own role. | `POST /vehicles/auth/role` sets `admin` to `user` and any other role to `admin`. A body `role` is ignored. The account page stores the response and updates the role chip. | Feature 1, Feature 2 |
+| The seed script creates the first admin. Only an `admin` can later set one role. | `npm run seed:admin` sets the first `admin`. `PUT /vehicles/users/:id/role` writes `role` and `area_id`. | Feature 1, Feature 2 |
+| A signed-in user can switch their own role. | `POST /vehicles/auth/role` advances one step: `user` → `admin` → `area_admin` → `maintenance` → `user`. A body `role` is ignored. The account page stores the response and updates the role chip. | Feature 1, Feature 2 |
 | A session lasts 24 hours and is reused when the same user signs in again before it expires. | JWT `expiresIn: 86400` and `sessions.expirationDate`. The token is stored on the session row. | Feature 1 |
 | Every authenticated request resolves to one user. | `authenticate` sets `req.user = { id, role }` from the joined `users` row. | Feature 1 |
 | Missing bearer token | `401` `{ "message": "Unauthorized! No token provided." }` | Feature 1 |
@@ -29,7 +29,7 @@ They do **not** authorize new scope — implement only from `features/feature-*.
 | Anonymous visitors cannot open protected screens. A signed-in visitor cannot stay on `login`. | `router.beforeEach` | Feature 1 |
 | Dismissing the Google prompt stays on `login` and does not call the API. | Login catches cancellation before `authServices.googleSignIn`. | Feature 1 |
 | Home shows the first name and the role, and offers **My account**. A signed-in user also sees the menu. | `Home.vue`, `MenuBar.vue` | Feature 1, Feature 2, Feature 3 |
-| Signed-in users see centered **Trips**, **Fleet**, and **Management** menus, with profile on the right. **Management** (admin) lists **Drivers**, **Areas**, **Vehicles**, **Destinations**, then **Users** (when `role` is `admin` or `area_admin`). | `MenuBar.vue` | Feature 2–6 |
+| Signed-in users see centered **Trips**, **Fleet**, and **Management** menus, with profile on the right. **Management** (admin) lists **Drivers**, **Areas**, **Vehicles**, **Destinations**, then **Users** (when `role` is `admin`). | `MenuBar.vue` | Feature 2–6 |
 | Areas are one shared catalogue. Every signed-in user sees every area, sorted by name. Only an admin sees **+ New area**, **Edit area**, and **Delete area**, and only an admin can create, edit, or delete. | `GET /areaapi/areas`, `area.routes.js`, `areaList.vue` | Feature 6 |
 | Create and edit use required `name`. A name already in the list blocks submit. Length failures come from the API and show in a `v-alert`. | `areaList.vue`, `area.validation.js` | Feature 6 |
 | Vehicles are listed oldest first. The screen columns are make, model, year, VIN, purchase date, color, passenger capacity, license plate number, license plate expiration, area, and actions. | `GET /fleets/vehicles` order `createdAt` ASC | Feature 3 |
@@ -40,12 +40,12 @@ They do **not** authorize new scope — implement only from `features/feature-*.
 | The driver screen columns are name, last name, driver ID, license state, license expiration, approved date, area, status, and actions. Each row also carries `Last, First` for screen readers. | `driverList.vue` | Feature 4 |
 | Create and edit use the same eight required fields. **Area** is a dropdown filled from `GET /areaapi/areas` (each area's `name`). Until that endpoint exists, the list is empty and the area can be typed. | `DriverForm.vue`, `areaServices.js` | Feature 4 |
 | A blank field on create or edit shows that field's required message and does not call the API. On create, a driver ID already in the list shows **driver id is in use. Enter a different driver id.** and does not call the API. Length and date failures come from the API and show in a `v-alert`. | `driverList.vue`, `driver.validation.js` | Feature 4 |
-| The account page shows email, first name, last name, and role from `GET /vehicles/me`, and offers **Switch to admin** or **Switch to user**. | `Account.vue` | Feature 2 |
+| The account page shows email, first name, last name, role, and area name from `GET /vehicles/me`, and offers the next role in the cycle: **Switch to admin**, **Switch to area_admin**, **Switch to maintenance**, or **Switch to user**. | `Account.vue` | Feature 2 |
 | A signed-in user can change only `fName` and `lName`. `email`, `googleId`, and `role` in the body are ignored. A successful save updates `localStorage` key `user`. | `PUT /vehicles/me` | Feature 2 |
 | `fName` and `lName` must be strings. Empty strings are allowed. A missing or non-string name is rejected. | `400` `{ "message": "First and last name must be text." }` | Feature 2 |
 | Canceling edit or delete stays on the account page and does not call the API. | `Account.vue` | Feature 2 |
 | Deleting the account removes that user and their sessions. The browser then removes `localStorage` key `user` and opens `login`. | `DELETE /vehicles/me` returns `{ "message": "Account deleted." }` | Feature 2 |
-| An `admin` or `area_admin` can list every user and set one role: `user`, `admin`, `area_admin`, or `maintenance`. A requestor or maintenance user cannot open that page. | `GET /vehicles/users`, `PUT /vehicles/users/:id/role`, `Users.vue` | Feature 2 |
+| Only an `admin` can list every user and set one role: `user`, `admin`, `area_admin`, or `maintenance`. Only `area_admin` requires a saved area. An area admin, requestor, or maintenance user cannot open that page. | `GET /vehicles/users`, `PUT /vehicles/users/:id/role`, `Users.vue` | Feature 2 |
 | A new reservation is owned by the signed-in user, starts as `requested`, and has no vehicle. Body `status`, `requestorUserId`, and `vehicleId` are ignored. | `POST /vehicles/reservations` | Feature 8 |
 | The named driver must exist and have `status` `approved`. | `400` `{ "message": "Driver must be on the approved drivers list." }` | Feature 8 |
 | The destination must exist. `endAt` must be after `startAt`. `passengerCount` must be an integer ≥ 1. | `400` with the matching message from Feature 8 | Feature 8 |

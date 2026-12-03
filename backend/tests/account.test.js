@@ -50,6 +50,8 @@ describe("Feature 2 — User Management", () => {
         fName: "Jane",
         lName: "Doe",
         role: "user",
+        area_id: null,
+        areaName: null,
       });
     });
 

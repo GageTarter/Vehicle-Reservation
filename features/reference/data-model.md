@@ -13,7 +13,7 @@
 | `fName` | STRING | Required; from `given_name` at sign-in; may be `""`. Feature 2 may replace it |
 | `lName` | STRING | Required; from `family_name` at sign-in; may be `""`. Feature 2 may replace it |
 | `email` | STRING | Required, unique; from the verified token |
-| `role` | STRING(20) | Required. One of `user`, `admin`, `area_admin`, `maintenance`. Google sign-in defaults to `user`. Feature 2 changes it only through `PUT /vehicles/users/:id/role` |
+| `role` | STRING(20) | Required. One of `user`, `admin`, `area_admin`, `maintenance`. Google sign-in defaults to `user`. `POST /vehicles/auth/role` advances it one step: `user` → `admin` → `area_admin` → `maintenance` → `user`. An `admin` or `area_admin` can also set it with `PUT /vehicles/users/:id/role` |
 
 No password column.
 
