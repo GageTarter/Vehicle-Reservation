@@ -8,12 +8,19 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import Users from "../src/views/Users.vue";
 import Utils from "../src/config/utils.js";
 import accountServices from "../src/services/accountServices.js";
+import areaServices from "../src/services/areaServices.js";
 import { vuetify } from "./testUtils.js";
 
 vi.mock("../src/services/accountServices.js", () => ({
   default: {
     getUsers: vi.fn(),
     updateUserRole: vi.fn(),
+  },
+}));
+
+vi.mock("../src/services/areaServices.js", () => ({
+  default: {
+    getAll: vi.fn(),
   },
 }));
 
@@ -52,7 +59,7 @@ async function mountUsers(path = "/users") {
       return { name: "login" };
     }
 
-    if (to.name === "users" && user?.role !== "admin" && user?.role !== "area_admin") {
+    if (to.name === "users" && user?.role !== "admin") {
       return { name: "home" };
     }
 
@@ -73,6 +80,7 @@ describe("Feature 2 — User Management", () => {
     vi.clearAllMocks();
     localStorage.clear();
     accountServices.getUsers.mockResolvedValue({ data: [admin, jane] });
+    areaServices.getAll.mockResolvedValue({ data: [{ id: 3, name: "Management" }] });
   });
 
   describe("US-2.5 — View users", () => {
@@ -102,7 +110,7 @@ describe("Feature 2 — User Management", () => {
     it("Administrator assigns a role", async () => {
       Utils.setStore("user", { ...admin });
       accountServices.updateUserRole.mockResolvedValue({
-        data: { ...jane, role: "maintenance" },
+        data: { ...jane, role: "maintenance", area_id: null, areaName: null },
       });
 
       const { wrapper } = await mountUsers();
@@ -110,10 +118,15 @@ describe("Feature 2 — User Management", () => {
       const select = janeRow.findComponent({ name: "VSelect" });
 
       await select.setValue("maintenance");
+      await flushPromises();
       await janeRow.find("button").trigger("click");
       await flushPromises();
 
-      expect(accountServices.updateUserRole).toHaveBeenCalledWith(jane.userId, { role: "maintenance" });
+      expect(janeRow.findAllComponents({ name: "VSelect" })).toHaveLength(1);
+      expect(accountServices.updateUserRole).toHaveBeenCalledWith(jane.userId, {
+        role: "maintenance",
+        area_id: null,
+      });
       expect(janeRow.text()).toContain("maintenance");
     });
   });

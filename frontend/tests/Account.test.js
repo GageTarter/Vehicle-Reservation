@@ -88,9 +88,11 @@ describe("Feature 2 — User Management", () => {
     });
 
     it("Account button switches the displayed role", async () => {
-      authServices.toggleRole.mockResolvedValue({
-        data: { ...jane, role: "admin" },
-      });
+      authServices.toggleRole
+        .mockResolvedValueOnce({ data: { ...jane, role: "admin" } })
+        .mockResolvedValueOnce({ data: { ...jane, role: "area_admin" } })
+        .mockResolvedValueOnce({ data: { ...jane, role: "maintenance" } })
+        .mockResolvedValueOnce({ data: { ...jane, role: "user" } });
       const { wrapper } = await mountShell("/account");
 
       expect(wrapper.get(".v-chip").text()).toBe("user");
@@ -98,10 +100,25 @@ describe("Feature 2 — User Management", () => {
       await button(wrapper, "Switch to admin")[0].trigger("click");
       await flushPromises();
 
-      expect(authServices.toggleRole).toHaveBeenCalledOnce();
       expect(wrapper.get(".v-chip").text()).toBe("admin");
       expect(Utils.getStore("user").role).toBe("admin");
+      expect(wrapper.text()).toContain("Switch to area_admin");
+
+      await button(wrapper, "Switch to area_admin")[0].trigger("click");
+      await flushPromises();
+      expect(wrapper.get(".v-chip").text()).toBe("area_admin");
+      expect(wrapper.text()).toContain("Switch to maintenance");
+
+      await button(wrapper, "Switch to maintenance")[0].trigger("click");
+      await flushPromises();
+      expect(wrapper.get(".v-chip").text()).toBe("maintenance");
       expect(wrapper.text()).toContain("Switch to user");
+
+      await button(wrapper, "Switch to user")[0].trigger("click");
+      await flushPromises();
+      expect(wrapper.get(".v-chip").text()).toBe("user");
+      expect(wrapper.text()).toContain("Switch to admin");
+      expect(authServices.toggleRole).toHaveBeenCalledTimes(4);
     });
   });
 
