@@ -57,6 +57,8 @@ describe("Feature 2 — User Management", () => {
           fName: "Ada",
           lName: "Admin",
           role: "admin",
+          area_id: null,
+          areaName: null,
         },
         {
           userId: jane.user.id,
@@ -64,6 +66,8 @@ describe("Feature 2 — User Management", () => {
           fName: "Jane",
           lName: "Doe",
           role: "user",
+          area_id: null,
+          areaName: null,
         },
       ]);
     });
@@ -97,19 +101,40 @@ describe("Feature 2 — User Management", () => {
   describe("US-2.6 — Assign one role", () => {
     it("Administrator assigns a role", async () => {
       const { token } = await createUser({ email: "admin@example.com", role: "admin" });
+      const { user } = await createUser({ email: "jane@example.com", role: "user", area_id: 3 });
+
+      const response = await request(app)
+        .put(`/vehicles/users/${user.id}/role`)
+        .set(authed(token))
+        .send({ role: "maintenance", area_id: 3, email: "other@example.com", fName: "Changed" });
+      const stored = await db.user.findByPk(user.id);
+
+      expect(response.status).toBe(200);
+      expect(response.body.role).toBe("maintenance");
+      expect(response.body.area_id).toBeNull();
+      expect(response.body.areaName).toBeNull();
+      expect(stored.role).toBe("maintenance");
+      expect(stored.area_id).toBeNull();
+      expect(stored.email).toBe("jane@example.com");
+      expect(stored.fName).toBe("Jane");
+    });
+
+    it("Area admin role requires an area", async () => {
+      const { token } = await createUser({ email: "admin@example.com", role: "admin" });
       const { user } = await createUser({ email: "jane@example.com", role: "user" });
 
       const response = await request(app)
         .put(`/vehicles/users/${user.id}/role`)
         .set(authed(token))
-        .send({ role: "maintenance", email: "other@example.com", fName: "Changed" });
+        .send({ role: "area_admin" });
       const stored = await db.user.findByPk(user.id);
 
-      expect(response.status).toBe(200);
-      expect(response.body.role).toBe("maintenance");
-      expect(stored.role).toBe("maintenance");
-      expect(stored.email).toBe("jane@example.com");
-      expect(stored.fName).toBe("Jane");
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({
+        message: "Choose an area for an area admin.",
+      });
+      expect(stored.role).toBe("user");
+      expect(stored.area_id).toBeNull();
     });
 
     it("Area admin assigns a role", async () => {

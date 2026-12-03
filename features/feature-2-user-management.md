@@ -80,9 +80,9 @@
 - **FR-007**: Account routes MUST use the existing `authenticate` middleware. No token MUST return `401`
 - **FR-008**: `GET`, `PUT`, and `DELETE /vehicles/me` MUST resolve the user from `req.user.id`. They MUST NOT accept a user id from the client
 - **FR-009**: Sign out on the account page MUST call the existing `POST` `/vehicles/logout`, then clear `localStorage` and redirect to `login`
-- **FR-010**: `GET /vehicles/users` MUST return every user as `userId`, `email`, `fName`, `lName`, and `role`, ordered by `email` ascending. The caller MUST be `admin`. A signed-in `area_admin`, `user`, or `maintenance` caller MUST receive `403`
-- **FR-011**: `PUT /vehicles/users/:id/role` MUST set that user's `role` to exactly one of `user`, `admin`, `area_admin`, or `maintenance`. The caller MUST be `admin`. Any other role MUST return `400` and MUST leave the row unchanged. A caller who is not `admin` MUST receive `403` and the stored role MUST stay unchanged
-- **FR-012**: The role endpoint MUST write only `role`. It MUST ignore `email`, `googleId`, `fName`, and `lName`. A missing user MUST return `404`. This feature MUST NOT create a user, delete another user, or assign more than one role
+- **FR-010**: `GET /vehicles/users` MUST return every user as `userId`, `email`, `fName`, `lName`, `role`, `area_id`, and `areaName`, ordered by `email` ascending. The caller MUST be `admin`. A signed-in `area_admin`, `user`, or `maintenance` caller MUST receive `403`
+- **FR-011**: `PUT /vehicles/users/:id/role` MUST set that user's `role` to exactly one of `user`, `admin`, `area_admin`, or `maintenance`. `area_admin` MUST include an existing `area_id`. `user`, `admin`, and `maintenance` store `area_id` as null. The caller MUST be `admin`. Any other role MUST return `400` and MUST leave the row unchanged. A missing area for `area_admin` MUST return `400` with `{ "message": "Choose an area for an area admin." }` and MUST leave the row unchanged. A caller who is not `admin` MUST receive `403` and the stored role MUST stay unchanged
+- **FR-012**: The role endpoint MUST write only `role` and `area_id`. It MUST ignore `email`, `googleId`, `fName`, and `lName`. A missing user MUST return `404`. This feature MUST NOT create a user, delete another user, or assign more than one role
 
 ---
 
@@ -210,7 +210,7 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 *   Failures render `<v-alert type="error" density="Compact">` with the server message
 
 ### [View: Home] — route name `home`
-*   Keep the welcome message and role chip from Feature 1
+*   Keep the welcome message and role chip from Feature 1. When the account has an area, show that area name beside the role.
 *   Add a My account action that routes to `account`
 *   Remove Sign out from home. It now lives on `account`, which is the move Feature 1 deferred
 *   Remove the role switch button from home. It now lives on `account`
@@ -218,8 +218,8 @@ Feature 1 establishes identity and role; Other features enforce the data boundar
 ### [View: User Management] — route name `users`
 *   Protected. A signed-out visitor goes to `login`. A `user` or `maintenance` account goes to `home`
 *   The existing `MenuBar` shows **Users** (`:to="{ name: 'users' }"`) only when `role` is `admin`. This feature does not add a new `MenuBar`
-*   Lists every user: name, email, and role
-*   Each row can set `role` to one of `user`, `admin`, `area_admin`, or `maintenance`, then save with `PUT /vehicles/users/:id/role`
+*   Lists every user: name, email, role, and area
+*   Each row can set `role` to one of `user`, `admin`, `area_admin`, or `maintenance`. `area_admin` also chooses an area from `GET /areaapi/areas`, then save with `PUT /vehicles/users/:id/role`
 *   Failures render `<v-alert type="error" density="compact">` with the server message
 *   This route is not `drivers`. `drivers` stays the Feature 4 driver catalogue
 
@@ -395,10 +395,17 @@ Associations are wired in `backend/app/models/index.js`, not in controllers.
 #### Scenario: Administrator assigns a role
 *   **Given** I am signed in as an `admin`
 *   **And** a user exists with role `user`
-*   **When** I `PUT /vehicles/users/:id/role` with `{ "role": "maintenance" }`
-*   **Then** the API returns `200` with `role` `maintenance`
-*   **And** that `users` row stores `role` `maintenance`
+*   **When** I `PUT /vehicles/users/:id/role` with `{ "role": "maintenance", "area_id": 3 }`
+*   **Then** the API returns `200` with `role` `maintenance` and `area_id` null
+*   **And** that `users` row stores `role` `maintenance` and `area_id` null
 *   **And** that user's `email` and name are unchanged
+
+#### Scenario: Area admin role requires an area
+*   **Given** I am signed in as an `admin`
+*   **And** a user exists with role `user`
+*   **When** I `PUT /vehicles/users/:id/role` with `{ "role": "area_admin" }`
+*   **Then** the API returns `400` with `{ "message": "Choose an area for an area admin." }`
+*   **And** the stored `role` stays `user` and `area_id` stays null
 
 #### Scenario: Area admin assigns a role
 *   **Given** I am signed in as an `area_admin`
@@ -451,6 +458,7 @@ Each scenario above must map to at least one automated test.
 | US-2.5 | Requestor cannot view users | `backend/tests/users.test.js`, `frontend/tests/Users.test.js` | `Requestor cannot view users` |
 | US-2.5 | User list request without a token | `backend/tests/users.test.js` | `User list request without a token` |
 | US-2.6 | Administrator assigns a role | `backend/tests/users.test.js`, `frontend/tests/Users.test.js` | `Administrator assigns a role` |
+| US-2.6 | Area admin role requires an area | `backend/tests/users.test.js` | `Area admin role requires an area` |
 | US-2.6 | Area admin assigns a role | `backend/tests/users.test.js` | `Area admin assigns a role` |
 | US-2.6 | Requestor cannot assign a role | `backend/tests/users.test.js` | `Requestor cannot assign a role` |
 | US-2.6 | Invalid role is rejected | `backend/tests/users.test.js` | `Invalid role is rejected` |

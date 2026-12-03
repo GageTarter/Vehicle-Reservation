@@ -150,16 +150,16 @@ Header: `Authorization: Bearer <token>`. Caller must be `admin`.
 Request:
 
 ```json
-{ "role": "maintenance" }
+{ "role": "area_admin", "area_id": 3 }
 ```
 
-`role` must be `user`, `admin`, `area_admin`, or `maintenance`. `email`, `googleId`, `fName`, and `lName` in the body are ignored.
+`role` must be `user`, `admin`, `area_admin`, or `maintenance`. `area_admin` requires `area_id` of an existing area. `user`, `admin`, and `maintenance` store `area_id` as null. `email`, `googleId`, `fName`, and `lName` in the body are ignored.
 
 Success (`200`): the account shape for that user.
 
 | Status | When |
 |--------|------|
-| `400` | `role` is missing or not one of the four values. Body: `{ "message": "Role must be user, admin, area_admin, or maintenance." }` |
+| `400` | `role` is missing or not one of the four values. Body: `{ "message": "Role must be user, admin, area_admin, or maintenance." }`. `area_admin` without a saved area. Body: `{ "message": "Choose an area for an area admin." }` |
 | `401` | Missing token: `{ "message": "Unauthorized! No token provided." }` |
 | `403` | Signed-in role is not `admin`. Body: `{ "message": "Forbidden! User management access required." }` |
 | `404` | No user for `:id`. Body: `{ "message": "User with id=<id> not found." }` |

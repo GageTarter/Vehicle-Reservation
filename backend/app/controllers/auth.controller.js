@@ -7,17 +7,22 @@ import { verifyGoogleIdToken } from "../authorization/googleToken.js";
 
 const User = db.user;
 const Session = db.session;
+const Area = db.area;
 const SESSION_MS = 24 * 60 * 60 * 1000;
 
 const exports = {};
 
-function sessionPayload(user, token) {
+async function sessionPayload(user, token) {
+  const area = user.area_id == null ? null : await Area.findByPk(user.area_id);
+
   return {
     userId: user.id,
     email: user.email,
     fName: user.fName,
     lName: user.lName,
     role: user.role,
+    area_id: user.area_id ?? null,
+    areaName: area?.name ?? null,
     token,
   };
 }
@@ -81,7 +86,7 @@ exports.googleAuth = async (req, res) => {
     }
 
     const token = await getOrCreateSession(user);
-    return res.status(created ? 201 : 200).send(sessionPayload(user, token));
+    return res.status(created ? 201 : 200).send(await sessionPayload(user, token));
   } catch (error) {
     if (error instanceof UniqueConstraintError) {
       logger.warn(`Google sign-in conflict: ${error.message}`);
@@ -106,7 +111,7 @@ exports.toggleRole = async (req, res) => {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
 
-  return res.status(200).send(sessionPayload(user, token));
+  return res.status(200).send(await sessionPayload(user, token));
 };
 
 exports.logout = async (req, res) => {

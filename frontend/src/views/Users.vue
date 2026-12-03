@@ -1,10 +1,13 @@
 <script setup>
 import { onMounted, ref } from "vue";
 import accountServices from "../services/accountServices.js";
+import areaServices from "../services/areaServices.js";
 
 const roles = ["user", "admin", "area_admin", "maintenance"];
 const users = ref([]);
+const areas = ref([]);
 const drafts = ref({});
+const areaDrafts = ref({});
 const loading = ref(false);
 const savingId = ref(null);
 const errorMessage = ref("");
@@ -13,14 +16,23 @@ function serverMessage(error, fallback) {
   return error.response?.data?.message || fallback;
 }
 
+function needsArea(role) {
+  return role === "area_admin";
+}
+
 async function loadUsers() {
   loading.value = true;
   errorMessage.value = "";
 
   try {
-    const response = await accountServices.getUsers();
-    users.value = response.data;
-    drafts.value = Object.fromEntries(response.data.map((user) => [user.userId, user.role]));
+    const [userResponse, areaResponse] = await Promise.all([
+      accountServices.getUsers(),
+      areaServices.getAll(),
+    ]);
+    users.value = userResponse.data;
+    areas.value = areaResponse.data;
+    drafts.value = Object.fromEntries(userResponse.data.map((user) => [user.userId, user.role]));
+    areaDrafts.value = Object.fromEntries(userResponse.data.map((user) => [user.userId, user.area_id]));
   } catch (error) {
     errorMessage.value = serverMessage(error, "Failed to load users.");
   } finally {
@@ -29,17 +41,27 @@ async function loadUsers() {
 }
 
 async function saveRole(user) {
+  const role = drafts.value[user.userId];
+  const areaId = areaDrafts.value[user.userId];
+
+  if (needsArea(role) && !areaId) {
+    errorMessage.value = "Choose an area for an area admin.";
+    return;
+  }
+
   savingId.value = user.userId;
   errorMessage.value = "";
 
   try {
     const response = await accountServices.updateUserRole(user.userId, {
-      role: drafts.value[user.userId],
+      role,
+      area_id: needsArea(role) ? areaId : null,
     });
     const index = users.value.findIndex((row) => row.userId === user.userId);
 
     if (index >= 0) {
       users.value[index] = response.data;
+      areaDrafts.value[user.userId] = response.data.area_id;
     }
   } catch (error) {
     errorMessage.value = serverMessage(error, "Failed to update the role.");
@@ -62,6 +84,7 @@ onMounted(loadUsers);
           <th class="text-left">Name</th>
           <th class="text-left">Email</th>
           <th class="text-left">Role</th>
+          <th class="text-left">Area</th>
           <th class="text-left">Actions</th>
         </tr>
       </thead>
@@ -74,6 +97,19 @@ onMounted(loadUsers);
               v-model="drafts[user.userId]"
               :items="roles"
               :aria-label="`Role for ${user.email}`"
+              density="comfortable"
+              hide-details
+            />
+          </td>
+          <td>
+            <v-select
+              v-if="needsArea(drafts[user.userId])"
+              v-model="areaDrafts[user.userId]"
+              :items="areas"
+              item-title="name"
+              item-value="id"
+              label="Area"
+              :aria-label="`Area for ${user.email}`"
               density="comfortable"
               hide-details
             />

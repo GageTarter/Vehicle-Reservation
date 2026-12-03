@@ -35,6 +35,8 @@ function storeAccount(data) {
     fName: data.fName,
     lName: data.lName,
     role: data.role,
+    area_id: data.area_id ?? null,
+    areaName: data.areaName ?? null,
   });
 }
 
@@ -153,6 +155,7 @@ onMounted(loadAccount);
           <p class="text-body-1 mb-2">{{ account.email }}</p>
           <div class="d-flex align-center ga-2 mb-4">
             <v-chip>{{ account.role }}</v-chip>
+            <v-chip v-if="account.areaName">{{ account.areaName }}</v-chip>
             <v-btn variant="outlined" :loading="switchingRole" @click="toggleRole">
               {{ account.role === "admin" ? "Switch to user" : "Switch to admin" }}
             </v-btn>
