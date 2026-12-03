@@ -3,7 +3,7 @@
  * Spec: features/feature-13- vehicle issue reporting.md
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { flushPromises } from "@vue/test-utils";
+import { DOMWrapper, flushPromises } from "@vue/test-utils";
 import VehicleIssueReporting from "../src/views/VehicleIssueReporting.vue";
 import Utils from "../src/config/utils.js";
 import issueServices from "../src/services/issueServices.js";
@@ -369,10 +369,15 @@ describe("Feature 13 — Vehicle Issue Reporting", () => {
       const { wrapper } = await mountView();
       await flushPromises();
       await wrapper.get("[aria-label='Edit issue']").trigger("click");
-      await wrapper.find("#issue-description").setValue(
-        "The seats and floor need cleaning."
+      await flushPromises();
+
+      expect(document.body.textContent).toContain("Edit a vehicle issue");
+      const description = new DOMWrapper(document.querySelector("#edit-issue-description"));
+      await description.setValue("The seats and floor need cleaning.");
+      const save = [...document.querySelectorAll("button")].find(
+        (button) => button.textContent.trim() === "Save Changes"
       );
-      await wrapper.findAll("button").find((btn) => btn.text() === "Save Changes")?.trigger("click");
+      await new DOMWrapper(save).trigger("click");
       await flushPromises();
 
       expect(issueServices.updateIssue).toHaveBeenCalledWith(1, {

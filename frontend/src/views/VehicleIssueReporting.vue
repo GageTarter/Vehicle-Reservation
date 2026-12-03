@@ -48,6 +48,11 @@ const checkedOutVehicleIds = ref(new Set());
 const checkedOutTrips = ref([]);
 const nextStatus = ref("");
 const editingId = ref(null);
+const editDialog = ref(false);
+const editVehicleId = ref("");
+const editReservationId = ref("");
+const editIssueType = ref("");
+const editDescription = ref("");
 
 function clearMessages() {
   successMessage.value = "";
@@ -73,11 +78,33 @@ function issuePayload() {
 }
 
 function resetForm() {
-  editingId.value = null;
   vehicleId.value = "";
   reservationId.value = "";
   issueType.value = "";
   description.value = "";
+}
+
+function editPayload() {
+  const payload = {
+    vehicle_id: Number(editVehicleId.value),
+    issue_type: editIssueType.value,
+    description: editDescription.value.trim(),
+  };
+
+  if (editReservationId.value !== "") {
+    payload.reservation_id = Number(editReservationId.value);
+  }
+
+  return payload;
+}
+
+function closeEdit() {
+  editDialog.value = false;
+  editingId.value = null;
+  editVehicleId.value = "";
+  editReservationId.value = "";
+  editIssueType.value = "";
+  editDescription.value = "";
 }
 
 async function reportIssue() {
@@ -106,13 +133,14 @@ async function reportIssue() {
 function startEdit(issue) {
   clearMessages();
   editingId.value = issue.issue_id;
-  vehicleId.value = String(issue.vehicle_id ?? "");
-  reservationId.value =
+  editVehicleId.value = String(issue.vehicle_id ?? "");
+  editReservationId.value =
     issue.reservation_id === null || issue.reservation_id === undefined
       ? ""
       : String(issue.reservation_id);
-  issueType.value = issue.issue_type;
-  description.value = issue.description;
+  editIssueType.value = issue.issue_type;
+  editDescription.value = issue.description;
+  editDialog.value = true;
 }
 
 async function saveIssue() {
@@ -122,7 +150,7 @@ async function saveIssue() {
 
   clearMessages();
 
-  if (!issueType.value || !description.value?.trim()) {
+  if (!editIssueType.value || !editDescription.value?.trim()) {
     errorMessage.value = "Issue type and description are required.";
     return;
   }
@@ -130,10 +158,10 @@ async function saveIssue() {
   loading.value = true;
 
   try {
-    const res = await issueServices.updateIssue(editingId.value, issuePayload());
+    const res = await issueServices.updateIssue(editingId.value, editPayload());
     successMessage.value =
       res.data?.message || "Vehicle issue updated successfully.";
-    resetForm();
+    closeEdit();
     await loadIssues();
   } catch (error) {
     errorMessage.value = apiMessage(error, "Unable to update the vehicle issue.");
@@ -360,7 +388,7 @@ onMounted(() => {
     </v-alert>
 
     <v-card v-if="isRequestor" class="mb-6 pa-4" elevation="2">
-      <v-card-title>{{ editingId ? "Edit a vehicle issue" : "Report a vehicle issue" }}</v-card-title>
+      <v-card-title>Report a vehicle issue</v-card-title>
       <v-card-text>
         <v-alert v-if="checkedOutTrips.length" type="info" class="mb-4" data-testid="checked-out-vehicles">
           <p class="mb-2">You have this vehicle checked out. Report a problem for this vehicle.</p>
@@ -400,7 +428,6 @@ onMounted(() => {
       </v-card-text>
       <v-card-actions>
         <v-btn
-          v-if="!editingId"
           class="oc-cta"
           color="primary"
           variant="elevated"
@@ -408,16 +435,6 @@ onMounted(() => {
           @click="reportIssue"
         >
           Report Issue
-        </v-btn>
-        <v-btn
-          v-else
-          class="oc-cta"
-          color="primary"
-          variant="elevated"
-          :loading="loading"
-          @click="saveIssue"
-        >
-          Save Changes
         </v-btn>
       </v-card-actions>
     </v-card>
@@ -566,6 +583,58 @@ onMounted(() => {
         </v-btn>
       </v-card-actions>
     </v-card>
+
+    <v-dialog v-model="editDialog" max-width="600">
+      <v-card rounded="lg" class="pa-4" data-testid="edit-issue-dialog">
+        <v-card-title>Edit a vehicle issue</v-card-title>
+        <v-card-text>
+          <v-alert
+            v-if="errorMessage"
+            type="error"
+            density="compact"
+            class="mb-4"
+          >
+            {{ errorMessage }}
+          </v-alert>
+          <v-text-field
+            id="edit-vehicle-id"
+            v-model="editVehicleId"
+            label="Vehicle ID for this report"
+            type="number"
+          />
+          <v-text-field
+            id="edit-reservation-id"
+            v-model="editReservationId"
+            label="Reservation ID (optional)"
+            type="number"
+          />
+          <v-select
+            id="edit-issue-type"
+            v-model="editIssueType"
+            label="Issue type"
+            :items="ISSUE_TYPES"
+          />
+          <v-textarea
+            id="edit-issue-description"
+            v-model="editDescription"
+            label="Description"
+          />
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn color="secondary" variant="text" @click="closeEdit">Cancel</v-btn>
+          <v-btn
+            class="oc-cta"
+            color="primary"
+            variant="elevated"
+            :loading="loading"
+            @click="saveIssue"
+          >
+            Save Changes
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <v-card v-if="isAdmin" class="pa-4" elevation="2">
       <v-card-title>Vehicle issue history</v-card-title>
