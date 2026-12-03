@@ -12,6 +12,19 @@ async function routerWithAccount() {
       { path: "/", name: "home", component: { template: "<div>Home</div>" } },
       { path: "/account", name: "account", component: { template: "<div>Account</div>" } },
       { path: "/login", name: "login", component: { template: "<div>Login</div>" } },
+      { path: "/requests", name: "requests", component: { template: "<div>Requests</div>" } },
+      { path: "/emails", name: "emails", component: { template: "<div>Emails</div>" } },
+      { path: "/checkout-return", name: "checkoutReturn", component: { template: "<div>Checkout</div>" } },
+      {
+        path: "/area-instructions",
+        name: "areaInstructions",
+        component: { template: "<div>Instructions</div>" },
+      },
+      {
+        path: "/notification-history",
+        name: "notificationHistory",
+        component: { template: "<div>History</div>" },
+      },
     ],
   });
 
@@ -30,6 +43,7 @@ describe("MenuBar", () => {
       userId: 1,
       fName: "Riley",
       lName: "Requestor",
+      email: "riley@oc.edu",
       role: "area_admin",
       token: "test-token",
     });
@@ -37,15 +51,19 @@ describe("MenuBar", () => {
     const router = await routerWithAccount();
     const { wrapper } = await mountWithPlugins(
       { template: "<v-app><MenuBar /></v-app>", components: { MenuBar } },
-      { router }
+      { router, attachTo: document.body }
     );
 
-    expect(wrapper.find("[data-testid='oc-nav-bar']").exists()).toBe(true);
-    expect(wrapper.find("[data-testid='nav-user']").text()).toContain("Riley Requestor");
-    expect(wrapper.find("[data-testid='nav-role']").text()).toContain("area_admin");
-
-    await wrapper.find("[data-testid='nav-user']").trigger("click");
+    await wrapper.find('[aria-label="Open profile menu"]').trigger("click");
     await flushPromises();
-    expect(router.currentRoute.value.name).toBe("account");
+    expect(document.body.textContent).toContain("Riley Requestor");
+    expect(document.body.textContent).toContain("riley@oc.edu");
+
+    const accountLink = [...document.querySelectorAll("a")].find((link) =>
+      link.textContent.includes("My account")
+    );
+    expect(accountLink.getAttribute("href")).toBe("/account");
+    wrapper.unmount();
+    document.body.innerHTML = "";
   });
 });

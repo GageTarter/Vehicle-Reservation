@@ -248,7 +248,7 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
 
     it("handles a missing requestor email address", async () => {
       const { reservation, requestor, areaToken } = await world();
-      requestor.email = null;
+      requestor.email = "";
       await requestor.save();
 
       await patchStatus(app, areaToken, reservation.reservation_id, "Assigned");

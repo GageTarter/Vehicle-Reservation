@@ -54,7 +54,7 @@ export function buildStatusChangeEmail(reservation) {
       `Assigned vehicle: ${vehicle?.name || "None"}`,
       `Start: ${formatDate(reservation.start_datetime)}`,
       `End: ${formatDate(reservation.end_datetime)}`,
-      `Destination: ${reservation.destination || "None"}`,
+      `Destination: ${reservation.destination?.name || reservation.destination || "None"}`,
     ].join("\n"),
   };
 }
@@ -81,7 +81,7 @@ export function buildDayBeforeEmail(reservation, instructions) {
 
 export async function loadReservation(reservationId) {
   return db.reservation.findByPk(reservationId, {
-    include: [{ model: db.user }, { model: db.vehicle }],
+    include: [{ model: db.user }, { model: db.vehicle }, { model: db.destination }],
   });
 }
 
@@ -144,7 +144,7 @@ export async function sendDayBeforeNotification(reservation) {
 
 export async function runDayBeforeNotifications(now = new Date()) {
   const reservations = await db.reservation.findAll({
-    include: [{ model: db.user }, { model: db.vehicle }],
+    include: [{ model: db.user }, { model: db.vehicle }, { model: db.destination }],
   });
 
   const results = [];

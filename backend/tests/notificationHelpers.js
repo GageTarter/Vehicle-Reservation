@@ -3,6 +3,8 @@ import jwt from "jsonwebtoken";
 import db from "../app/models/index.js";
 import authConfig from "../app/config/auth.config.js";
 import { setMailTransport, resetMailTransport } from "../app/services/mailer.js";
+import { kitVehicleFields } from "./helpers.js";
+import { destinationFields } from "./catalogueFixtures.js";
 
 export const sentMail = [];
 
@@ -65,21 +67,61 @@ export async function createArea(overrides = {}) {
 }
 
 export async function createVehicle(overrides = {}) {
-  return db.vehicle.create({
-    name: `Van ${Date.now()}`,
-    area_id: 1,
-    ...overrides,
-  });
+  let userId = overrides.userId;
+
+  if (userId == null) {
+    const owner = await createUser({ role: "admin", area_id: null });
+    userId = owner.id;
+  }
+
+  return db.vehicle.create(kitVehicleFields({ ...overrides, userId }));
 }
 
 export async function createReservation(overrides = {}) {
-  const { user_id, ...rest } = overrides;
+  const {
+    user_id,
+    vehicle_id,
+    start_datetime,
+    end_datetime,
+    destination,
+    driverId: driverIdOverride,
+    destinationId: destinationIdOverride,
+    ...rest
+  } = overrides;
+
+  const driverId =
+    driverIdOverride ??
+    (
+      await db.driver.create({
+        name: `Notice driver ${Date.now()}`,
+        lastName: "Approved",
+        driverID: `NTE-${Date.now()}`,
+        licenseState: "OK",
+        licenseExp: "2027-09-23",
+        approvedDate: "2024-01-15",
+        area: "Athletics",
+        status: "Approved",
+      })
+    ).id;
+
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const destinationId =
+    destinationIdOverride ??
+    (
+      await db.destination.create(
+        destinationFields({ stamp, name: destination || "Athletics event" }),
+      )
+    ).id;
+
   return db.reservation.create({
     status: "Assigned",
-    start_datetime: new Date("2026-11-08T15:00:00.000Z"),
-    end_datetime: new Date("2026-11-08T18:00:00.000Z"),
-    destination: "Athletics event",
-    requester_id: user_id,
+    startAt: start_datetime ? new Date(start_datetime) : new Date("2026-11-08T15:00:00.000Z"),
+    endAt: end_datetime ? new Date(end_datetime) : new Date("2026-11-08T18:00:00.000Z"),
+    passengerCount: 2,
+    driverId,
+    destinationId,
+    requestorUserId: user_id,
+    vehicleId: vehicle_id ?? null,
     ...rest,
   });
 }
