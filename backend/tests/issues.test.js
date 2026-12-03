@@ -302,6 +302,36 @@ describe("Feature 13 — Vehicle Issue Reporting", () => {
       ).toBeFalsy();
     });
 
+    it("Requestor delete removes maintenance for that issue", async () => {
+      const { requestor, vehicle, token } = await requestorWorld();
+      const vehicleId = vehicle.vehicle_id ?? vehicle.id;
+      const issue = await createIssue({
+        vehicle_id: vehicleId,
+        reported_by: requestor.user_id ?? requestor.id,
+        issue_type: "Steering problem",
+        description: "The steering pulls to one side.",
+      });
+      const issueId = issue.issue_id ?? issue.id;
+      const linked = await db.maintenanceRequest.create({
+        vehicle_id: vehicleId,
+        issue_id: issueId,
+        description: "Maintenance for the requestor report.",
+        status: "Open",
+      });
+      const kept = await db.maintenanceRequest.create({
+        vehicle_id: vehicleId,
+        issue_id: null,
+        description: "Maintenance for a returned vehicle.",
+        status: "Open",
+      });
+
+      const res = await deleteIssue(app, token, issueId);
+
+      expect(res.status).toBe(204);
+      expect(await db.maintenanceRequest.findByPk(linked.maintenance_request_id)).toBeNull();
+      expect(await db.maintenanceRequest.findByPk(kept.maintenance_request_id)).not.toBeNull();
+    });
+
     it("Requestor cannot delete another user's issue", async () => {
       const { vehicle, token } = await requestorWorld();
       const otherUser = await createUser({ role: "requestor" });
