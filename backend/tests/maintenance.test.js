@@ -6,6 +6,7 @@ import app from "../server.js";
 import db from "../app/models/index.js";
 import { approvedDriverFields, destinationFields } from "./catalogueFixtures.js";
 import { syncTestDatabase } from "./helpers.js";
+import { createReservation } from "./issuesHelpers.js";
 import {
   createIssue,
   createMaintenanceRequest,
@@ -178,6 +179,31 @@ describe("Feature 14 — Vehicle Maintenance Management", () => {
       const after = await getRequests(app, token);
       expect(after.body.length).toBe(before.body.length);
     });
+
+    it("Maintenance user cannot create a second request for the same issue", async () => {
+      const { token, inAreaVehicle } = await maintenanceWorld();
+      const issue = await createIssue({
+        vehicle_id: inAreaVehicle.id,
+        reported_by: 1,
+        issue_type: "Steering problem",
+        description: "The steering is tight",
+      });
+      await createMaintenanceRequest({
+        vehicle_id: inAreaVehicle.id,
+        issue_id: issue.issue_id,
+        description: "Steering problem: The steering is tight",
+        status: "Completed",
+      });
+
+      const res = await postRequest(app, token, {
+        vehicle_id: inAreaVehicle.id,
+        issue_id: issue.issue_id,
+        description: "Steering problem: The steering is tight",
+      });
+
+      expect(res.status).toBe(409);
+      expect(res.body.message).toContain("already exists");
+    });
   });
 
   describe("US-14.3 — Update maintenance request status", () => {
@@ -208,6 +234,55 @@ describe("Feature 14 — Vehicle Maintenance Management", () => {
 
       expect(res.status).toBe(200);
       expect(res.body.maintenance_request.status).toBe("Completed");
+    });
+
+    it("Completing maintenance adds a line to the reservation return history", async () => {
+      const { token, inAreaVehicle } = await maintenanceWorld();
+      const requestor = await createUser({ role: "user", area_id: null });
+      const reservation = await createReservation({
+        requestorUserId: requestor.id,
+        vehicleId: inAreaVehicle.id,
+        status: "awaiting_vehicle",
+        return_history:
+          "Dec 3, 2026 · 12:40 — Van 4 — Steering Problems: Hard to turn.",
+      });
+      const issue = await createIssue({
+        vehicle_id: inAreaVehicle.id,
+        reservation_id: reservation.id,
+        reported_by: requestor.id,
+        issue_type: "Steering Problems",
+        description: "Hard to turn.",
+        status: "Open",
+      });
+      const request = await createMaintenanceRequest({
+        vehicle_id: inAreaVehicle.id,
+        issue_id: issue.issue_id,
+        description: "Replaced steering fluid.",
+        status: "In Progress",
+      });
+
+      const res = await patchStatus(
+        app,
+        token,
+        request.maintenance_request_id,
+        "Completed"
+      );
+
+      expect(res.status).toBe(200);
+      await reservation.reload();
+      expect(reservation.return_history).toContain(
+        "Dec 3, 2026 · 12:40 — Van 4 — Steering Problems: Hard to turn."
+      );
+      expect(reservation.return_history).toContain("Maintenance completed");
+      expect(reservation.return_history).not.toContain(
+        "Maintenance completed: Replaced steering fluid."
+      );
+      expect(reservation.return_history).not.toContain(
+        "Solved: Steering Problems: Hard to turn."
+      );
+
+      await issue.reload();
+      expect(issue.status).toBe("Resolved");
     });
 
     it("User submits an invalid maintenance status", async () => {
@@ -309,11 +384,121 @@ describe("Feature 14 — Vehicle Maintenance Management", () => {
       const res = await getReturnedVehicles(app, token);
 
       expect(res.status).toBe(200);
-      expect(res.body.map((vehicle) => vehicle.name)).toEqual(["2012 VOLVO S60"]);
-      expect(res.body[0].return_history).toContain("Steering problem");
+      const names = res.body.map((vehicle) => vehicle.name);
+      expect(names).toContain("2012 VOLVO S60");
+      expect(names).toContain(outAreaVehicle.name);
+      expect(res.body.find((row) => row.name === "2012 VOLVO S60").return_history).toContain(
+        "Steering problem"
+      );
       expect(res.body.map((vehicle) => vehicle.id)).not.toContain(inAreaVehicle.id);
-      expect(res.body.map((vehicle) => vehicle.id)).not.toContain(outAreaVehicle.id);
       expect(maintenance.area_id).toBe(1);
+    });
+
+    it("Maintenance user sees a returned vehicle needing preventive maintenance", async () => {
+      const { token } = await maintenanceWorld();
+      const requestor = await createUser({ role: "user", area_id: null });
+      const vehicle = await createVehicle({ area_id: 1, name: "2012 VOLVO S60" });
+      const driver = await db.driver.create(approvedDriverFields());
+      const destination = await db.destination.create(destinationFields());
+
+      await db.reservation.create({
+        requestorUserId: requestor.id,
+        driverId: driver.id,
+        destinationId: destination.id,
+        startAt: new Date("2026-12-03T09:00:00"),
+        endAt: new Date("2026-12-03T17:00:00"),
+        passengerCount: 1,
+        status: "Returned",
+        vehicleId: vehicle.id,
+        return_datetime: new Date("2026-12-03T18:00:00"),
+        return_history:
+          "Dec 3, 2026 · 19:16 — 2026 Mercedes CX56 · ID 3 — Steering problem: The steering is tight\n" +
+          "Dec 3, 2026 · 20:26 — 2026 Mercedes CX56 · ID 3 — Maintenance completed",
+      });
+
+      const res = await getReturnedVehicles(app, token);
+      const found = res.body.find((row) => row.id === vehicle.id);
+
+      expect(res.status).toBe(200);
+      expect(found).toBeTruthy();
+      expect(found.reservation_status).toBe("Returned");
+      expect(found.return_history).toContain("Preventive maintenance check");
+      expect(found.return_history).toContain(`ID ${vehicle.id}`);
+    });
+
+    it("Returned vehicle stays available until preventive maintenance is completed", async () => {
+      const { token } = await maintenanceWorld();
+      const requestor = await createUser({ role: "user", area_id: null });
+      const vehicle = await createVehicle({ area_id: 1, name: "Preventive Van" });
+      const driver = await db.driver.create(approvedDriverFields());
+      const destination = await db.destination.create(destinationFields());
+
+      await db.reservation.create({
+        requestorUserId: requestor.id,
+        driverId: driver.id,
+        destinationId: destination.id,
+        startAt: new Date("2026-12-03T09:00:00"),
+        endAt: new Date("2026-12-03T17:00:00"),
+        passengerCount: 1,
+        status: "Returned",
+        vehicleId: vehicle.id,
+        return_datetime: new Date("2026-12-03T18:00:00"),
+      });
+      await createMaintenanceRequest({
+        vehicle_id: vehicle.id,
+        description: `Preventive maintenance check · ${vehicle.name} · ID ${vehicle.id}`,
+        status: "Open",
+      });
+
+      const whileOpen = await getReturnedVehicles(app, token);
+      expect(whileOpen.body.find((row) => row.id === vehicle.id)).toBeTruthy();
+      expect(whileOpen.body.find((row) => row.id === vehicle.id).return_history).toContain(
+        "in progress"
+      );
+
+      const created = await postRequest(app, token, {
+        vehicle_id: vehicle.id,
+        description: `Preventive maintenance check · ${vehicle.name} · ID ${vehicle.id}`,
+      });
+      expect(created.status).toBe(200);
+      expect(created.body.message).toContain("already exists");
+    });
+
+    it("Completing preventive maintenance removes the returned vehicle from the queue", async () => {
+      const { token } = await maintenanceWorld();
+      const requestor = await createUser({ role: "user", area_id: null });
+      const vehicle = await createVehicle({ area_id: 1, name: "2012 VOLVO S60" });
+      const driver = await db.driver.create(approvedDriverFields());
+      const destination = await db.destination.create(destinationFields());
+      const reservation = await db.reservation.create({
+        requestorUserId: requestor.id,
+        driverId: driver.id,
+        destinationId: destination.id,
+        startAt: new Date("2026-12-03T09:00:00"),
+        endAt: new Date("2026-12-03T17:00:00"),
+        passengerCount: 1,
+        status: "Returned",
+        vehicleId: vehicle.id,
+        return_datetime: new Date("2026-12-03T18:00:00"),
+        return_history:
+          "Dec 3, 2026 · 19:16 — 2026 Mercedes CX56 · ID 3 — Steering problem: tight\n" +
+          "Dec 3, 2026 · 20:26 — 2026 Mercedes CX56 · ID 3 — Maintenance completed",
+      });
+      const request = await createMaintenanceRequest({
+        vehicle_id: vehicle.id,
+        description: `Preventive maintenance check · ${vehicle.name} · ID ${vehicle.id}`,
+        status: "In Progress",
+      });
+
+      const res = await patchStatus(app, token, request.maintenance_request_id, "Completed");
+
+      expect(res.status).toBe(200);
+      await reservation.reload();
+      expect(reservation.return_history).toContain("2012 VOLVO S60 · ID");
+      expect(reservation.return_history).toContain("Maintenance completed");
+
+      const queue = await getReturnedVehicles(app, token);
+      expect(queue.body.find((row) => row.id === vehicle.id)).toBeFalsy();
     });
 
     it("Maintenance user sees an unsafe issue after the vehicle is returned", async () => {

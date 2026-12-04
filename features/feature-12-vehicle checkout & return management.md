@@ -67,6 +67,7 @@
 -- **FR-015:** When a checked-out reservation has an open unsafe issue, the requestor who owns the reservation can return it. The status becomes `awaiting_vehicle`, the current vehicle stays on the reservation, the return date and time are recorded, and a return-history line is appended. The status does not become Returned.
 -- **FR-016:** An unsafe issue is an open issue of any supported issue type (Low Gas, Dirty Vehicle, Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, or Engine failure) whose vehicle or reservation matches the checked-out trip.
 -- **FR-017:** Each return-history line records the return time, the vehicle name, the issue type, and the issue description. Earlier lines remain after a replacement vehicle is assigned.
+-- **FR-018:** When an authorized administrator marks an issue that caused a maintenance return as `Resolved`, the system appends a return-history line on the related reservation stating that issue was solved (time, vehicle name, and `Solved: <issue type>: <description>`).
 
 ---
 
@@ -245,7 +246,7 @@ This feature uses the existing `reservations` table. It does not require a separ
 | `status` | VARCHAR | Current reservation status |
 | `checkout_datetime` | DATETIME | Nullable; actual checkout date and time |
 | `return_datetime` | DATETIME | Nullable; actual return date and time |
-| `return_history` | TEXT | Nullable; one line per unsafe return. Each line keeps the time, vehicle name, issue type, and description. Lines are kept after a replacement vehicle is assigned |
+| `return_history` | TEXT | Nullable; one line per unsafe return or solved note. Each return line keeps the time, vehicle name, issue type, and description. When the issue is later `Resolved`, a `Solved:` line is appended. Lines are kept after a replacement vehicle is assigned |
 
 The existing reservation fields, such as driver, destination, start date/time, end date/time, and passenger count, remain part of the shared reservation model.
 

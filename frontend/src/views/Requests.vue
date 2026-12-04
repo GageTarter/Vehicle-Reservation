@@ -145,6 +145,47 @@ function historyLines(row) {
     .filter(Boolean);
 }
 
+function parseHistoryLine(line) {
+  const parts = String(line)
+    .split(" — ")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  if (parts.length >= 3) {
+    return {
+      stamp: parts[0],
+      vehicle: parts[1],
+      note: parts.slice(2).join(" — "),
+    };
+  }
+
+  if (parts.length === 2) {
+    return { stamp: parts[0], vehicle: null, note: parts[1] };
+  }
+
+  return { stamp: null, vehicle: null, note: line };
+}
+
+function historyGroups(row) {
+  const groups = [];
+
+  for (const entry of historyLines(row).map(parseHistoryLine)) {
+    const last = groups[groups.length - 1];
+
+    if (entry.vehicle && last && last.vehicle === entry.vehicle) {
+      last.items.push({ stamp: entry.stamp, note: entry.note });
+      continue;
+    }
+
+    groups.push({
+      vehicle: entry.vehicle,
+      items: [{ stamp: entry.stamp, note: entry.note }],
+    });
+  }
+
+  return groups;
+}
+
 function onPanels(ids) {
   (ids || []).forEach((id) => loadCheckout(id));
 }
@@ -506,15 +547,26 @@ onMounted(async () => {
             </div>
           </v-sheet>
 
-          <v-sheet v-if="historyLines(row).length" rounded="lg" border class="pa-4 mt-4">
-            <div class="text-subtitle-2 mb-2">Return history</div>
+          <v-sheet v-if="historyGroups(row).length" rounded="lg" border class="pa-4 mt-4">
+            <div class="text-subtitle-2 mb-3">Return history</div>
             <div
-              v-for="(line, index) in historyLines(row)"
-              :key="index"
-              class="text-body-2"
-              :class="{ 'mt-2': index > 0 }"
+              v-for="(group, groupIndex) in historyGroups(row)"
+              :key="`${row.id}-history-${groupIndex}`"
+              :class="{ 'mt-4': groupIndex > 0 }"
             >
-              {{ line }}
+              <div v-if="group.vehicle" class="text-body-2 font-weight-medium mb-2">
+                Returned vehicle: {{ group.vehicle }}
+              </div>
+              <div
+                v-for="(item, itemIndex) in group.items"
+                :key="`${row.id}-history-${groupIndex}-${itemIndex}`"
+                :class="{ 'mt-3': itemIndex > 0 }"
+              >
+                <div v-if="item.stamp" class="text-caption text-medium-emphasis">
+                  {{ item.stamp }}
+                </div>
+                <div class="text-body-2">{{ item.note }}</div>
+              </div>
             </div>
           </v-sheet>
 
@@ -542,33 +594,33 @@ onMounted(async () => {
           </div>
 
           <div class="d-flex flex-wrap align-center ga-2 mt-4">
-          <v-btn
-            v-if="isRequestor && row.status === 'requested'"
-            icon="mdi-pencil"
-            size="small"
-            variant="text"
-            aria-label="Edit request"
-            @click.stop="openEdit(row)"
-          />
-          <v-btn
-            v-if="canReassign(row)"
-            color="primary"
-            variant="elevated"
-            class="oc-cta"
-            @click.stop="openAssign(row)"
-          >
-            Assign vehicle
-          </v-btn>
-          <v-btn
-            v-if="canReassign(row)"
-            color="secondary"
-            variant="outlined"
-            class="oc-cta"
-            @click.stop="markAwaiting(row)"
-          >
-            Mark awaiting vehicle
-          </v-btn>
-        </div>
+            <v-btn
+              v-if="isRequestor && row.status === 'requested'"
+              icon="mdi-pencil"
+              size="small"
+              variant="text"
+              aria-label="Edit request"
+              @click.stop="openEdit(row)"
+            />
+            <v-btn
+              v-if="canReassign(row)"
+              color="primary"
+              variant="elevated"
+              class="oc-cta"
+              @click.stop="openAssign(row)"
+            >
+              Assign vehicle
+            </v-btn>
+            <v-btn
+              v-if="canReassign(row)"
+              color="secondary"
+              variant="outlined"
+              class="oc-cta"
+              @click.stop="markAwaiting(row)"
+            >
+              Mark awaiting vehicle
+            </v-btn>
+          </div>
         </v-expansion-panel-text>
       </v-expansion-panel>
     </v-expansion-panels>

@@ -53,9 +53,10 @@ async function returnHistoryLine(reservation, returnedAt) {
   });
   const reasons = issues.map((issue) => `${issue.issue_type}: ${issue.description}`);
   const vehicleName = reservation.vehicle?.name || (vehicleId ? `Vehicle ${vehicleId}` : "Vehicle");
+  const vehicleLabel = vehicleId ? `${vehicleName} · ID ${vehicleId}` : vehicleName;
   const reason = reasons.length ? reasons.join("; ") : "Unsafe to drive";
 
-  return `${historyStamp(returnedAt)} — ${vehicleName} — ${reason}`;
+  return `${historyStamp(returnedAt)} — ${vehicleLabel} — ${reason}`;
 }
 
 const controller = {};
