@@ -86,7 +86,7 @@
 -- **FR-004:** A reported issue can be associated with a reservation when applicable.
 -- **FR-005:** The system must record the user who reported the issue.
 -- **FR-006:** The system must record the issue type, description, and report date.
--- **FR-007:** The system must support these issue types: Low Gas, Dirty Vehicle, Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, and Engine failure. Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, and Engine failure are unsafe. An open unsafe issue lets the owning requestor return a checked-out vehicle under Feature 12. Low Gas and Dirty Vehicle do not.
+-- **FR-007:** The system must support these issue types: Low Gas, Dirty Vehicle, Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, and Engine failure. Any open issue of these types is treated as unsafe for Feature 12: the owning requestor can return a checked-out vehicle for maintenance when that issue matches the trip.
 -- **FR-008:** A requestor must be able to provide a description of the reported issue.
 -- **FR-015:** The system must validate required information before saving an issue.
 -- **FR-016:** The system must display a confirmation when an issue is reported successfully.

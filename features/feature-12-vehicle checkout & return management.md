@@ -65,7 +65,7 @@
 -- **FR-013:** Checkout and return information must be associated with the correct reservation and assigned vehicle.
 -- **FR-014:** The system must display the current reservation status, checkout and return times, and return history when available.
 -- **FR-015:** When a checked-out reservation has an open unsafe issue, the requestor who owns the reservation can return it. The status becomes `awaiting_vehicle`, the current vehicle stays on the reservation, the return date and time are recorded, and a return-history line is appended. The status does not become Returned.
--- **FR-016:** An unsafe issue is an open issue whose type is Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, or Engine failure, and whose vehicle or reservation matches the checked-out trip.
+-- **FR-016:** An unsafe issue is an open issue of any supported issue type (Low Gas, Dirty Vehicle, Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, or Engine failure) whose vehicle or reservation matches the checked-out trip.
 -- **FR-017:** Each return-history line records the return time, the vehicle name, the issue type, and the issue description. Earlier lines remain after a replacement vehicle is assigned.
 
 ---
@@ -362,6 +362,16 @@ Other reservation statuses, such as `Rejected`, may be defined by the Reservatio
 - **And** a return-history line records the time, vehicle name, issue type, and description
 - **And** that line is still present after a different vehicle is assigned
 
+#### Scenario: Requestor returns a checked-out vehicle for Low Gas or Dirty Vehicle
+
+- **Given** I am signed in as the requestor for a reservation
+- **And** the reservation status is `Checked Out`
+- **And** the vehicle has an open Low Gas or Dirty Vehicle issue
+- **When** I click **Return for maintenance**
+- **Then** the system records the return date and time
+- **And** the status changes to `awaiting_vehicle`
+- **And** a return-history line records the issue type and description
+
 #### Scenario: Area administrator attempts to return a vehicle twice
 
 - **Given** a reservation is already `Returned`
@@ -413,6 +423,7 @@ Each scenario above must map to at least one automated test.
 | US-12.3 | Requestor tries to mark a vehicle as returned | `backend/tests/checkout.test.js` | `it("Requestor tries to mark a vehicle as returned")` |
 | US-12.3 | Requestor tries to mark a vehicle as returned | `frontend/tests/CheckoutReturn.test.js` | `it("Requestor tries to mark a vehicle as returned")` |
 | US-12.3 | Requestor returns a checked-out vehicle that needs maintenance | `backend/tests/checkout.test.js` | `it("Requestor returns a checked-out vehicle that needs maintenance")` |
+| US-12.3 | Requestor returns a checked-out vehicle for Low Gas or Dirty Vehicle | `backend/tests/checkout.test.js` | `it("Requestor returns a checked-out vehicle for Low Gas or Dirty Vehicle")` |
 | US-12.3 | Area administrator attempts to return a vehicle twice | `backend/tests/checkout.test.js` | `it("Area administrator attempts to return a vehicle twice")` |
 | US-12.3 | Area administrator attempts to return a vehicle twice | `frontend/tests/CheckoutReturn.test.js` | `it("Area administrator attempts to return a vehicle twice")` |
 | US-12.4 | Area administrator views reservation statuses | `backend/tests/checkout.test.js` | `it("Area administrator views reservation statuses")` |
