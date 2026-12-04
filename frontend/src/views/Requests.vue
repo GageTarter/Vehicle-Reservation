@@ -109,6 +109,31 @@ function vehicleLabel(row) {
   return "No vehicle assigned";
 }
 
+function driverLabel(row) {
+  if (row.driverName) {
+    return row.driverName;
+  }
+
+  const driver = drivers.value.find((item) => item.id === row.driverId);
+  if (driver) {
+    return `${driver.name || ""} ${driver.lastName || ""}`.trim() || `Driver ${row.driverId}`;
+  }
+
+  return row.driverId ? `Driver ${row.driverId}` : "No driver";
+}
+
+function areaLabel(row) {
+  if (row.areaName) {
+    return row.areaName;
+  }
+
+  if (row.driverArea) {
+    return row.driverArea;
+  }
+
+  return "No area yet";
+}
+
 function destinationName(id) {
   return destinations.value.find((item) => item.id === id)?.name || `Destination ${id}`;
 }
@@ -428,6 +453,14 @@ onMounted(async () => {
         <v-expansion-panel-text eager>
           <v-sheet rounded="lg" border class="pa-4">
             <v-row>
+              <v-col cols="12" sm="6" md="3">
+                <div class="text-caption text-medium-emphasis">Driver</div>
+                <div class="text-body-1">{{ driverLabel(row) }}</div>
+              </v-col>
+              <v-col cols="12" sm="6" md="3">
+                <div class="text-caption text-medium-emphasis">Area</div>
+                <div class="text-body-1">{{ areaLabel(row) }}</div>
+              </v-col>
               <v-col cols="12" sm="6" md="3">
                 <div class="text-caption text-medium-emphasis">Vehicle</div>
                 <div class="text-body-1">{{ vehicleLabel(row) }}</div>
