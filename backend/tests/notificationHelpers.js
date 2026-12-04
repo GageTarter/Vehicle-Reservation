@@ -4,7 +4,7 @@ import db from "../app/models/index.js";
 import authConfig from "../app/config/auth.config.js";
 import { setMailTransport, resetMailTransport } from "../app/services/mailer.js";
 import { kitVehicleFields } from "./helpers.js";
-import { destinationFields } from "./catalogueFixtures.js";
+import { approvedDriverFields, destinationFields } from "./catalogueFixtures.js";
 
 export const sentMail = [];
 
@@ -74,7 +74,16 @@ export async function createVehicle(overrides = {}) {
     userId = owner.id;
   }
 
-  return db.vehicle.create(kitVehicleFields({ ...overrides, userId }));
+  const suffix = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+  return db.vehicle.create(
+    kitVehicleFields({
+      name: `Van ${suffix}`,
+      vin: `1HGCM82633A${String(suffix).replace(/\D/g, "").slice(-6).padStart(6, "0")}`,
+      licensePlateNo: `T${String(suffix).replace(/\D/g, "").slice(-6)}`,
+      ...overrides,
+      userId,
+    })
+  );
 }
 
 export async function createReservation(overrides = {}) {
@@ -89,22 +98,9 @@ export async function createReservation(overrides = {}) {
     ...rest
   } = overrides;
 
-  const driverId =
-    driverIdOverride ??
-    (
-      await db.driver.create({
-        name: `Notice driver ${Date.now()}`,
-        lastName: "Approved",
-        driverID: `NTE-${Date.now()}`,
-        licenseState: "OK",
-        licenseExp: "2027-09-23",
-        approvedDate: "2024-01-15",
-        area: "Athletics",
-        status: "Approved",
-      })
-    ).id;
-
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const driverId =
+    driverIdOverride ?? (await db.driver.create(approvedDriverFields({ stamp }))).id;
   const destinationId =
     destinationIdOverride ??
     (

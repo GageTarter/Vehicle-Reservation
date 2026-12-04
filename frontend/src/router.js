@@ -143,9 +143,16 @@ router.beforeEach((to) => {
     return { name: "home" };
   }
 
+  if (to.name === "notificationHistory" && !["area_admin", "system_admin", "admin"].includes(user?.role)) {
+    return { name: "home" };
+  }
+
   if (
-    (to.name === "areaInstructions" || to.name === "notificationHistory") &&
-    !["area_admin", "system_admin", "admin"].includes(user?.role)
+    to.name === "areaInstructions" &&
+    !(
+      ["area_admin", "system_admin", "admin"].includes(user?.role) ||
+      (user?.role === "maintenance" && user?.area_id != null)
+    )
   ) {
     return { name: "home" };
   }
