@@ -66,7 +66,8 @@ async function sendPickupNotices() {
 
   try {
     const response = await reservationServices.sendPreTripNotices();
-    snackbarText.value = `Sent ${response.data.sent} pickup notices.`;
+    const sent = response.data.sent;
+    snackbarText.value = `Sent ${sent} pickup ${sent === 1 ? "notice" : "notices"}.`;
     snackbar.value = true;
   } catch (err) {
     loadError.value = err.response?.data?.message || "Unable to send pickup notices.";

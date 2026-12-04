@@ -153,7 +153,7 @@ export async function sendDayBeforeNotification(reservation) {
 
 export async function runDayBeforeNotifications(now = new Date()) {
   const reservations = await db.reservation.findAll({
-    include: [{ model: db.user }, { model: db.vehicle }],
+    include: [{ model: db.user }, { model: db.vehicle }, { model: db.destination }],
   });
 
   const results = [];

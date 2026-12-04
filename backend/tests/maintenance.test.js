@@ -316,6 +316,53 @@ describe("Feature 14 — Vehicle Maintenance Management", () => {
       expect(maintenance.area_id).toBe(1);
     });
 
+    it("Maintenance user sees an unsafe issue after the vehicle is returned", async () => {
+      const { token } = await maintenanceWorld();
+      const requestor = await createUser({ role: "user", area_id: null });
+      const vehicle = await createVehicle({ area_id: 1, name: "Van 12" });
+      const driver = await db.driver.create(approvedDriverFields());
+      const destination = await db.destination.create(destinationFields());
+      const issue = await createIssue({
+        vehicle_id: vehicle.id,
+        reservation_id: null,
+        reported_by: requestor.id,
+        issue_type: "Faulty brakes",
+        description: "Issue",
+        status: "Open",
+      });
+
+      await createMaintenanceRequest({
+        vehicle_id: vehicle.id,
+        description: "Earlier repair.",
+        status: "Completed",
+      });
+      await createMaintenanceRequest({
+        vehicle_id: vehicle.id,
+        description: "Unrelated open work.",
+        status: "Open",
+      });
+      await db.reservation.create({
+        requestorUserId: requestor.id,
+        driverId: driver.id,
+        destinationId: destination.id,
+        startAt: new Date("2026-12-03T09:00:00"),
+        endAt: new Date("2026-12-03T17:00:00"),
+        passengerCount: 1,
+        status: "awaiting_vehicle",
+        vehicleId: vehicle.id,
+        return_history: "Dec 3, 2026 · 12:40 — Van 12 — Faulty brakes: Issue",
+      });
+
+      const res = await getReturnedVehicles(app, token);
+      const found = res.body.find((row) => row.id === vehicle.id);
+
+      expect(res.status).toBe(200);
+      expect(found).toBeTruthy();
+      expect(found.issue_id).toBe(issue.issue_id);
+      expect(found.reservation_status).toBe("unsafe_issue");
+      expect(found.return_history).toContain("Faulty brakes");
+    });
+
     it("Vehicle has no maintenance requests", async () => {
       const { token } = await maintenanceWorld();
       const emptyVehicle = await createVehicle({ area_id: 1 });

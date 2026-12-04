@@ -67,6 +67,13 @@ export async function createArea(overrides = {}) {
 }
 
 export async function createVehicle(overrides = {}) {
+  let userId = overrides.userId;
+
+  if (userId == null) {
+    const owner = await createUser({ role: "admin", area_id: null });
+    userId = owner.id;
+  }
+
   const suffix = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
   return db.vehicle.create(
     kitVehicleFields({
@@ -74,6 +81,7 @@ export async function createVehicle(overrides = {}) {
       vin: `1HGCM82633A${String(suffix).replace(/\D/g, "").slice(-6).padStart(6, "0")}`,
       licensePlateNo: `T${String(suffix).replace(/\D/g, "").slice(-6)}`,
       ...overrides,
+      userId,
     })
   );
 }
@@ -81,17 +89,25 @@ export async function createVehicle(overrides = {}) {
 export async function createReservation(overrides = {}) {
   const {
     user_id,
+    vehicle_id,
     start_datetime,
     end_datetime,
-    vehicle_id,
+    destination,
+    driverId: driverIdOverride,
+    destinationId: destinationIdOverride,
     ...rest
   } = overrides;
+
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const driverId =
-    rest.driverId ?? (await db.driver.create(approvedDriverFields({ stamp }))).id;
+    driverIdOverride ?? (await db.driver.create(approvedDriverFields({ stamp }))).id;
   const destinationId =
-    rest.destinationId ??
-    (await db.destination.create(destinationFields({ stamp, name: "Athletics event" }))).id;
+    destinationIdOverride ??
+    (
+      await db.destination.create(
+        destinationFields({ stamp, name: destination || "Athletics event" }),
+      )
+    ).id;
 
   return db.reservation.create({
     status: "Assigned",
@@ -101,7 +117,7 @@ export async function createReservation(overrides = {}) {
     driverId,
     destinationId,
     requestorUserId: user_id,
-    vehicleId: vehicle_id,
+    vehicleId: vehicle_id ?? null,
     ...rest,
   });
 }

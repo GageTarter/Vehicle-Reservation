@@ -120,7 +120,7 @@ Existing Feature 8/9 routes gain mail side effects; their HTTP contracts stay th
 
 ## Screen Requirements
 
-No new requestor screen. **Need Vehicle** (Feature 9) gains a **Send pickup notices** button (`oc-cta`) that calls the pre-trip endpoint and shows **"Sent <n> pickup notices."** in a `<v-snackbar>`.
+No new requestor screen. **Need Vehicle** (Feature 9) gains a **Send pickup notices** button (`oc-cta`) that calls the pre-trip endpoint and shows **"Sent <n> pickup notices."** (singular **"Sent 1 pickup notice."** when one is sent) in a `<v-snackbar>`.
 
 Status chips on **My Requests** remain the Feature 8 display; no mailbox UI.
 
