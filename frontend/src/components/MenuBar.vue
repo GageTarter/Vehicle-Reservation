@@ -32,9 +32,16 @@ const showMileage = computed(() => canManageMileage(user.value));
 const showFleet = computed(
   () => showIssues.value || showMaintenance.value || showMileage.value
 );
-const showNotices = computed(() =>
+const showNotificationHistory = computed(() =>
   ["area_admin", "system_admin", "admin"].includes(user.value?.role)
 );
+const showAreaInstructions = computed(() => {
+  if (showNotificationHistory.value) {
+    return true;
+  }
+
+  return user.value?.role === "maintenance" && user.value?.area_id != null;
+});
 const showEmails = computed(() => isRequestor(user.value));
 
 function refreshUser() {
@@ -133,7 +140,7 @@ onUnmounted(() => {
           />
         </v-list>
       </v-menu>
-      <v-menu v-if="admin || showUsers || showNotices" v-model="managementMenu">
+      <v-menu v-if="admin || showUsers || showAreaInstructions || showNotificationHistory" v-model="managementMenu">
         <template #activator="{ props }">
           <v-btn
             variant="text"
@@ -177,13 +184,13 @@ onUnmounted(() => {
             @click="managementMenu = false"
           />
           <v-list-item
-            v-if="showNotices"
+            v-if="showAreaInstructions"
             :to="{ name: 'areaInstructions' }"
             title="Area instructions"
             @click="managementMenu = false"
           />
           <v-list-item
-            v-if="showNotices"
+            v-if="showNotificationHistory"
             :to="{ name: 'notificationHistory' }"
             title="Notification history"
             @click="managementMenu = false"

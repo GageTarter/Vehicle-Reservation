@@ -1,25 +1,60 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import Utils from "../config/utils.js";
+import areaServices from "../services/areaServices.js";
 import notificationServices from "../services/notificationServices.js";
 
 const user = computed(() => Utils.getStore("user"));
 const isAreaAdmin = computed(() => user.value?.role === "area_admin");
+const isMaintenance = computed(() => user.value?.role === "maintenance");
 const isSystemAdmin = computed(() =>
   ["system_admin", "admin"].includes(user.value?.role)
 );
-const canManage = computed(() => isAreaAdmin.value || isSystemAdmin.value);
+const isAreaScoped = computed(() => isAreaAdmin.value || isMaintenance.value);
+const canManage = computed(
+  () =>
+    isSystemAdmin.value ||
+    (isAreaScoped.value && user.value?.area_id != null)
+);
 
 const loading = ref(false);
 const successMessage = ref("");
 const errorMessage = ref("");
+const areas = ref([]);
 const areaId = ref("");
+const areaName = ref("");
 const pickup = ref("");
 const returnInstructions = ref("");
 const contact = ref("");
 
+const areaOptions = computed(() =>
+  areas.value.map((area) => ({
+    title: area.name,
+    subtitle: `Area ${area.id}`,
+    value: String(area.id),
+  }))
+);
+
+const selectedAreaName = computed(() => {
+  if (areaName.value) {
+    return areaName.value;
+  }
+
+  const match = areas.value.find((area) => String(area.id) === String(areaId.value));
+  return match?.name || "";
+});
+
 function apiMessage(error, fallback) {
   return error?.response?.data?.message || fallback;
+}
+
+async function loadAreas() {
+  try {
+    const res = await areaServices.getAll();
+    areas.value = Array.isArray(res.data) ? res.data : [];
+  } catch {
+    areas.value = [];
+  }
 }
 
 async function loadInstructions() {
@@ -42,6 +77,7 @@ async function loadInstructions() {
     pickup.value = res.data?.pickup_instructions || "";
     returnInstructions.value = res.data?.return_instructions || "";
     contact.value = res.data?.contact_information || "";
+    areaName.value = res.data?.area_name || "";
   } catch (error) {
     errorMessage.value = apiMessage(error, "Unable to load area instructions.");
   } finally {
@@ -74,10 +110,12 @@ async function saveInstructions() {
   }
 }
 
-onMounted(() => {
-  if (isAreaAdmin.value && user.value?.area_id != null) {
+onMounted(async () => {
+  await loadAreas();
+
+  if (isAreaScoped.value && user.value?.area_id != null) {
     areaId.value = String(user.value.area_id);
-    loadInstructions();
+    await loadInstructions();
   }
 });
 </script>
@@ -98,18 +136,33 @@ onMounted(() => {
     <v-card v-if="canManage" class="pa-4" elevation="2">
       <v-card-title>Instructions</v-card-title>
       <v-card-text>
-        <v-text-field
+        <v-select
+          v-if="isSystemAdmin"
           id="area-id"
           v-model="areaId"
-          label="Area ID"
-          type="number"
-          :disabled="isAreaAdmin"
+          :items="areaOptions"
+          item-title="title"
+          item-value="value"
+          label="Area"
+          clearable
         />
+        <div
+          v-else-if="areaId !== ''"
+          id="area-id"
+          class="d-flex align-center flex-wrap ga-3 mb-4"
+          data-testid="area-label"
+        >
+          <span class="text-h6" data-testid="area-name-line">
+            {{ selectedAreaName || "Area" }}
+          </span>
+          <v-chip size="small" variant="tonal" color="primary">
+            Area {{ areaId }}
+          </v-chip>
+        </div>
         <v-btn
           v-if="isSystemAdmin"
-          color="secondary"
-          variant="outlined"
           class="mb-4"
+          variant="outlined"
           @click="loadInstructions"
         >
           Load instructions

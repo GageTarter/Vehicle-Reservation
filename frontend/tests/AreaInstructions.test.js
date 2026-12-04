@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import AreaInstructions from "../src/views/AreaInstructions.vue";
 import Utils from "../src/config/utils.js";
+import areaServices from "../src/services/areaServices.js";
 import notificationServices from "../src/services/notificationServices.js";
 import { mountWithPlugins } from "./testUtils.js";
 
@@ -17,9 +18,21 @@ vi.mock("../src/services/notificationServices.js", () => ({
   },
 }));
 
+vi.mock("../src/services/areaServices.js", () => ({
+  default: {
+    getAll: vi.fn(),
+  },
+}));
+
+const areas = [
+  { id: 1, name: "Athletics" },
+  { id: 2, name: "Facilities" },
+];
+
 const saved = {
   instruction_id: 1,
   area_id: 1,
+  area_name: "Athletics",
   pickup_instructions: "Pick up the vehicle from the Athletics parking area.",
   return_instructions: "Return the vehicle to the designated parking space.",
   contact_information: "Contact the Athletics office for assistance.",
@@ -33,6 +46,7 @@ describe("Feature 16 — Area Instructions", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+    areaServices.getAll.mockResolvedValue({ data: areas });
     notificationServices.getInstructions.mockResolvedValue({ data: saved });
     notificationServices.saveInstructions.mockResolvedValue({
       data: { message: "Area instructions updated successfully." },
@@ -45,6 +59,8 @@ describe("Feature 16 — Area Instructions", () => {
     await flushPromises();
 
     expect(notificationServices.getInstructions).toHaveBeenCalledWith("1");
+    expect(wrapper.find("[data-testid='area-name-line']").text()).toContain("Athletics");
+    expect(wrapper.find("[data-testid='area-label']").text()).toContain("Area 1");
     await wrapper.find("#pickup-instructions").setValue(
       "Pick up the vehicle from the Athletics office."
     );
@@ -64,6 +80,26 @@ describe("Feature 16 — Area Instructions", () => {
     );
   });
 
+  it("Maintenance with an area can update instructions", async () => {
+    setUser("maintenance", 1);
+    const { wrapper } = await mountWithPlugins(AreaInstructions);
+    await flushPromises();
+
+    expect(notificationServices.getInstructions).toHaveBeenCalledWith("1");
+    expect(wrapper.find("[data-testid='area-name-line']").text()).toContain("Athletics");
+    expect(wrapper.find("[data-testid='area-label']").text()).toContain("Area 1");
+    await wrapper.find("#pickup-instructions").setValue("Pick up at the shop.");
+    await wrapper.find("#return-instructions").setValue("Return to the shop lot.");
+    await wrapper.findAll("button").find((btn) => btn.text() === "Save")?.trigger("click");
+    await flushPromises();
+
+    expect(notificationServices.saveInstructions).toHaveBeenCalledWith("1", {
+      pickup_instructions: "Pick up at the shop.",
+      return_instructions: "Return to the shop lot.",
+      contact_information: "Contact the Athletics office for assistance.",
+    });
+  });
+
   it("Area admin cannot update another area's instructions", async () => {
     setUser("area_admin", 1);
     notificationServices.saveInstructions.mockRejectedValue({
@@ -81,7 +117,9 @@ describe("Feature 16 — Area Instructions", () => {
   it("System admin manages area instructions", async () => {
     setUser("system_admin", null);
     const { wrapper } = await mountWithPlugins(AreaInstructions);
-    await wrapper.find("#area-id").setValue("2");
+    await flushPromises();
+
+    await wrapper.findComponent({ name: "VSelect" }).setValue("2");
     await wrapper.findAll("button").find((btn) => btn.text() === "Load instructions")?.trigger("click");
     await flushPromises();
     await wrapper.find("#pickup-instructions").setValue("Pick up at Facilities.");
@@ -107,6 +145,7 @@ describe("Feature 16 — Area Instructions", () => {
     );
 
     const { wrapper } = await mountWithPlugins(AreaInstructions);
+    await flushPromises();
     expect(wrapper.find("[data-testid='loading']").exists()).toBe(true);
 
     resolveLoad({ data: saved });

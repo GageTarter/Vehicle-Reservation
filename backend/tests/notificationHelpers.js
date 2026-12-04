@@ -3,6 +3,8 @@ import jwt from "jsonwebtoken";
 import db from "../app/models/index.js";
 import authConfig from "../app/config/auth.config.js";
 import { setMailTransport, resetMailTransport } from "../app/services/mailer.js";
+import { kitVehicleFields } from "./helpers.js";
+import { approvedDriverFields, destinationFields } from "./catalogueFixtures.js";
 
 export const sentMail = [];
 
@@ -65,21 +67,41 @@ export async function createArea(overrides = {}) {
 }
 
 export async function createVehicle(overrides = {}) {
-  return db.vehicle.create({
-    name: `Van ${Date.now()}`,
-    area_id: 1,
-    ...overrides,
-  });
+  const suffix = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+  return db.vehicle.create(
+    kitVehicleFields({
+      name: `Van ${suffix}`,
+      vin: `1HGCM82633A${String(suffix).replace(/\D/g, "").slice(-6).padStart(6, "0")}`,
+      licensePlateNo: `T${String(suffix).replace(/\D/g, "").slice(-6)}`,
+      ...overrides,
+    })
+  );
 }
 
 export async function createReservation(overrides = {}) {
-  const { user_id, ...rest } = overrides;
+  const {
+    user_id,
+    start_datetime,
+    end_datetime,
+    vehicle_id,
+    ...rest
+  } = overrides;
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const driverId =
+    rest.driverId ?? (await db.driver.create(approvedDriverFields({ stamp }))).id;
+  const destinationId =
+    rest.destinationId ??
+    (await db.destination.create(destinationFields({ stamp, name: "Athletics event" }))).id;
+
   return db.reservation.create({
     status: "Assigned",
-    start_datetime: new Date("2026-11-08T15:00:00.000Z"),
-    end_datetime: new Date("2026-11-08T18:00:00.000Z"),
-    destination: "Athletics event",
-    requester_id: user_id,
+    startAt: start_datetime ? new Date(start_datetime) : new Date("2026-11-08T15:00:00.000Z"),
+    endAt: end_datetime ? new Date(end_datetime) : new Date("2026-11-08T18:00:00.000Z"),
+    passengerCount: 2,
+    driverId,
+    destinationId,
+    requestorUserId: user_id,
+    vehicleId: vehicle_id,
     ...rest,
   });
 }
