@@ -12,12 +12,22 @@ const Vehicle = db.vehicle;
 
 const exports = {};
 
-function reservationPayload(row, instruction = null) {
+function driverLabel(driver) {
+  if (!driver) {
+    return null;
+  }
+
+  const name = `${driver.name || ""} ${driver.lastName || ""}`.trim();
+  return name || null;
+}
+
+function reservationPayload(row, extras = {}) {
   return {
     id: row.id,
     requestorUserId: row.requestorUserId,
     partyName: row.partyName,
     driverId: row.driverId,
+    driverName: extras.driverName ?? driverLabel(row.driver) ?? null,
     destinationId: row.destinationId,
     startAt: row.startAt,
     endAt: row.endAt,
@@ -27,12 +37,15 @@ function reservationPayload(row, instruction = null) {
     status: row.status,
     vehicleId: row.vehicleId,
     vehicleName: row.vehicle?.name ?? null,
+    areaId: extras.areaId ?? row.vehicle?.area_id ?? null,
+    areaName: extras.areaName ?? null,
+    driverArea: extras.driverArea ?? row.driver?.area ?? null,
     returnDatetime: row.return_datetime ?? null,
     returnHistory: row.return_history ?? null,
     preTripEmailSentAt: row.preTripEmailSentAt ?? null,
-    pickupInstructions: instruction?.pickup_instructions ?? null,
-    returnInstructions: instruction?.return_instructions ?? null,
-    instructionContact: instruction?.contact_information || null,
+    pickupInstructions: extras.instruction?.pickup_instructions ?? null,
+    returnInstructions: extras.instruction?.return_instructions ?? null,
+    instructionContact: extras.instruction?.contact_information || null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -49,7 +62,23 @@ async function instructionFor(row) {
 }
 
 async function present(row) {
-  return reservationPayload(row, await instructionFor(row));
+  const driver = row.driver || (row.driverId ? await Driver.findByPk(row.driverId) : null);
+  const vehicle = row.vehicle || (row.vehicleId ? await Vehicle.findByPk(row.vehicleId) : null);
+  const areaId = vehicle?.area_id ?? null;
+  const area = areaId != null ? await db.area.findByPk(areaId) : null;
+  const instruction = await instructionFor({ vehicle, vehicleId: row.vehicleId });
+
+  if (!row.vehicle && vehicle) {
+    row.vehicle = vehicle;
+  }
+
+  return reservationPayload(row, {
+    driverName: driverLabel(driver),
+    driverArea: driver?.area || null,
+    areaId,
+    areaName: area?.name || null,
+    instruction,
+  });
 }
 
 function optionalText(value, max, label) {
@@ -155,7 +184,10 @@ exports.findAll = async (req, res) => {
 
   const rows = await Reservation.findAll({
     where,
-    include: [{ model: Vehicle, required: false }],
+    include: [
+      { model: Vehicle, required: false },
+      { model: Driver, required: false },
+    ],
     order: [
       ["startAt", "ASC"],
       ["id", "ASC"],
