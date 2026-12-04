@@ -24,6 +24,7 @@ vi.mock("../src/services/issueServices.js", () => ({
 const sampleIssue = {
   issue_id: 1,
   vehicle_id: 4,
+  vehicle_name: "Van 4",
   reservation_id: 12,
   reported_by: 7,
   issue_type: "Low Gas",
@@ -158,7 +159,8 @@ describe("Feature 13 — Vehicle Issue Reporting", () => {
         "The vehicle has less than one-quarter tank of gas."
       );
       expect(list.text()).toContain("7");
-      expect(list.text()).toContain("2026-11-05T17:00:00");
+      expect(list.text()).toContain("Van 4 · ID 4");
+      expect(list.text()).toContain("Nov 5, 2026");
       expect(list.text()).toContain("Open");
     });
 
@@ -282,7 +284,8 @@ describe("Feature 13 — Vehicle Issue Reporting", () => {
       expect(history.text()).toContain(
         "The vehicle has less than one-quarter tank of gas."
       );
-      expect(history.text()).toContain("2026-11-05T17:00:00");
+      expect(history.text()).toContain("Van 4 · ID 4");
+      expect(history.text()).toContain("Nov 5, 2026");
       expect(history.text()).toContain("Open");
     });
 
@@ -336,13 +339,16 @@ describe("Feature 13 — Vehicle Issue Reporting", () => {
       expect(list.text()).toContain(
         "The vehicle has less than one-quarter tank of gas."
       );
-      expect(list.text()).toContain("2026-11-05T17:00:00");
+      expect(list.text()).toContain("Van 4 · ID 4");
+      expect(list.text()).toContain("Nov 5, 2026");
       expect(list.text()).toContain("Open");
 
       await wrapper.get("[aria-label='See issue']").trigger("click");
       await flushPromises();
 
-      expect(wrapper.find("[data-testid='my-issue-detail']").text()).toContain("Low Gas");
+      const detail = wrapper.find("[data-testid='my-issue-detail']");
+      expect(detail.text()).toContain("Low Gas");
+      expect(detail.text()).toContain("Van 4 · ID 4");
 
       await wrapper.get("[aria-label='Unsee issue']").trigger("click");
       await flushPromises();

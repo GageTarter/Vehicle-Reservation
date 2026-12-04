@@ -1,6 +1,7 @@
 import db from "../models/index.js";
 import { ISSUE_TYPES as ISSUE_TYPE_LIST } from "../issues/issueTypes.js";
 import logger from "../config/logger.js";
+import { appendSolvedReturnHistory } from "../services/returnHistoryNotes.js";
 import {
   canAccessVehicle,
   canDeleteOwnIssue,
@@ -268,7 +269,12 @@ controller.updateStatus = async (req, res) => {
       });
     }
 
+    const previousStatus = issue.status;
     await issue.update({ status });
+
+    if (status === "Resolved" && previousStatus !== "Resolved") {
+      await appendSolvedReturnHistory(issue);
+    }
 
     return res.status(200).send({
       message: "Vehicle issue status updated successfully.",
