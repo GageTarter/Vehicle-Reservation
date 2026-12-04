@@ -16,14 +16,7 @@ const ISSUE_TYPES = [
   "Tire failure",
   "Engine failure",
 ];
-const UNSAFE_ISSUE_TYPES = new Set([
-  "Maintenance Needed",
-  "Faulty brakes",
-  "Alignment issues",
-  "Steering problem",
-  "Tire failure",
-  "Engine failure",
-]);
+const UNSAFE_ISSUE_TYPES = new Set(ISSUE_TYPES);
 const STATUSES = ["Open", "In Progress", "Resolved"];
 
 const user = computed(() => Utils.getStore("user"));

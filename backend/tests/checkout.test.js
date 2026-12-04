@@ -197,6 +197,28 @@ describe("Feature 12 — Vehicle Checkout & Return Management", () => {
       expect(assigned.body.returnHistory).toContain("Maintenance Needed: Vehicle will not start.");
     });
 
+    it("Requestor returns a checked-out vehicle for Low Gas or Dirty Vehicle", async () => {
+      const { reservation, vehicle, requestor, token } = await assignedReservationWorld();
+      await postCheckout(app, token, reservation.id);
+      await db.vehicleIssue.create({
+        vehicle_id: vehicle.id,
+        reservation_id: reservation.id,
+        reported_by: requestor.id,
+        issue_type: "Dirty Vehicle",
+        description: "Interior needs cleaning.",
+        reported_date: new Date(),
+        status: "Open",
+      });
+
+      const returned = await postReturn(app, token, reservation.id);
+
+      expect(returned.status).toBe(200);
+      expect(returned.body.reservation.status).toBe("awaiting_vehicle");
+      expect(returned.body.reservation.return_history).toContain(
+        "Dirty Vehicle: Interior needs cleaning."
+      );
+    });
+
     it("Requestor tries to mark a vehicle as returned", async () => {
       const { reservation, token } = await assignedReservationWorld();
       await postCheckout(app, token, reservation.reservation_id);
