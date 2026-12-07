@@ -198,7 +198,7 @@ exports.findAll = async (req, res) => {
     return res.status(200).send(await Promise.all(rows.map(present)));
   } catch (error) {
     logger.error(`Failed to list reservations: ${error.message}`);
-    return res.status(500).send({ message: "Unable to load reservations." });
+    return res.status(500).send({ message: `Unable to load reservations. ${error.message}` });
   }
 };
 
@@ -438,7 +438,7 @@ exports.listDestinations = async (_req, res) => {
     return res.status(200).send(rows.map((row) => ({ id: row.id, name: row.name })));
   } catch (error) {
     logger.error(`Failed to list destinations: ${error.message}`);
-    return res.status(500).send({ message: "Unable to load destinations." });
+    return res.status(500).send({ message: `Unable to load destinations. ${error.message}` });
   }
 };
 
