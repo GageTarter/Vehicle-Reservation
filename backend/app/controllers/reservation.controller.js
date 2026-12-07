@@ -36,7 +36,7 @@ function reservationPayload(row, extras = {}) {
     noteText: row.noteText,
     status: row.status,
     vehicleId: row.vehicleId,
-    vehicleName: row.vehicle?.name ?? null,
+    vehicleName: extras.vehicleName ?? row.vehicle?.name ?? null,
     areaId: extras.areaId ?? row.vehicle?.area_id ?? null,
     areaName: extras.areaName ?? null,
     driverArea: extras.driverArea ?? row.driver?.area ?? null,
@@ -82,6 +82,7 @@ async function present(row) {
   return reservationPayload(row, {
     driverName: driverLabel(driver),
     driverArea: driver?.area || null,
+    vehicleName: vehicle?.name ?? null,
     areaId,
     areaName: area?.name || null,
     instruction,
