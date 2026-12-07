@@ -186,6 +186,11 @@ async function replacementVehicles(reservation) {
   }
 
   const vehicles = await Vehicle.findAll({ where: { area_id: areaId }, order: [["name", "ASC"]] });
+
+  if (vehicles.length === 0) {
+    return [];
+  }
+
   const openIssues = await Issue.findAll({
     where: {
       issue_type: { [Op.in]: UNSAFE_ISSUE_TYPES },

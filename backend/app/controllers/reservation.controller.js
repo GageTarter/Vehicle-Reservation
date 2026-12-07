@@ -182,19 +182,24 @@ exports.findAll = async (req, res) => {
     where.status = req.query.status;
   }
 
-  const rows = await Reservation.findAll({
-    where,
-    include: [
-      { model: Vehicle, required: false },
-      { model: Driver, required: false },
-    ],
-    order: [
-      ["startAt", "ASC"],
-      ["id", "ASC"],
-    ],
-  });
+  try {
+    const rows = await Reservation.findAll({
+      where,
+      include: [
+        { model: Vehicle, required: false },
+        { model: Driver, required: false },
+      ],
+      order: [
+        ["startAt", "ASC"],
+        ["id", "ASC"],
+      ],
+    });
 
-  return res.status(200).send(await Promise.all(rows.map(present)));
+    return res.status(200).send(await Promise.all(rows.map(present)));
+  } catch (error) {
+    logger.error(`Failed to list reservations: ${error.message}`);
+    return res.status(500).send({ message: "Unable to load reservations." });
+  }
 };
 
 exports.findOne = async (req, res) => {
@@ -204,13 +209,18 @@ exports.findOne = async (req, res) => {
     return undefined;
   }
 
-  const row = await getAccessibleReservationOrNull(req, id);
+  try {
+    const row = await getAccessibleReservationOrNull(req, id);
 
-  if (!row) {
-    return res.status(404).send({ message: `Reservation with id=${id} not found.` });
+    if (!row) {
+      return res.status(404).send({ message: `Reservation with id=${id} not found.` });
+    }
+
+    return res.status(200).send(await present(row));
+  } catch (error) {
+    logger.error(`Failed to load reservation: ${error.message}`);
+    return res.status(500).send({ message: "Unable to load the reservation." });
   }
-
-  return res.status(200).send(await present(row));
 };
 
 exports.create = async (req, res) => {
@@ -387,33 +397,49 @@ exports.calendar = async (req, res) => {
   }
 
   const weekEnd = new Date(Date.UTC(year, month - 1, day + 7));
-  const rows = await Reservation.findAll({
-    where: {
-      startAt: { [Op.lt]: weekEnd },
-      endAt: { [Op.gt]: weekStart },
-    },
-    order: [
-      ["startAt", "ASC"],
-      ["id", "ASC"],
-    ],
-  });
 
-  return res.status(200).send(await Promise.all(rows.map(present)));
+  try {
+    const rows = await Reservation.findAll({
+      where: {
+        startAt: { [Op.lt]: weekEnd },
+        endAt: { [Op.gt]: weekStart },
+      },
+      order: [
+        ["startAt", "ASC"],
+        ["id", "ASC"],
+      ],
+    });
+
+    return res.status(200).send(await Promise.all(rows.map(present)));
+  } catch (error) {
+    logger.error(`Failed to load the calendar: ${error.message}`);
+    return res.status(500).send({ message: "Unable to load the calendar." });
+  }
 };
 
 exports.listDrivers = async (_req, res) => {
-  const rows = await Driver.findAll({
-    where: where(fn("LOWER", col("status")), "approved"),
-    order: [["name", "ASC"]],
-  });
+  try {
+    const rows = await Driver.findAll({
+      where: where(fn("LOWER", col("status")), "approved"),
+      order: [["name", "ASC"]],
+    });
 
-  return res.status(200).send(rows.map((row) => ({ id: row.id, name: row.name, status: row.status })));
+    return res.status(200).send(rows.map((row) => ({ id: row.id, name: row.name, status: row.status })));
+  } catch (error) {
+    logger.error(`Failed to list drivers: ${error.message}`);
+    return res.status(500).send({ message: "Unable to load drivers." });
+  }
 };
 
 exports.listDestinations = async (_req, res) => {
-  const rows = await Destination.findAll({ order: [["name", "ASC"]] });
+  try {
+    const rows = await Destination.findAll({ order: [["name", "ASC"]] });
 
-  return res.status(200).send(rows.map((row) => ({ id: row.id, name: row.name })));
+    return res.status(200).send(rows.map((row) => ({ id: row.id, name: row.name })));
+  } catch (error) {
+    logger.error(`Failed to list destinations: ${error.message}`);
+    return res.status(500).send({ message: "Unable to load destinations." });
+  }
 };
 
 export default exports;

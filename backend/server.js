@@ -18,10 +18,11 @@ import db from "./app/models/index.js";
 import logger from "./app/config/logger.js";
 import { runDayBeforeNotifications } from "./app/services/notificationService.js";
 
+const alterFlag = process.env.SEQUELIZE_SYNC_ALTER;
 const shouldAlterSchema =
-  process.env.SEQUELIZE_SYNC_ALTER === "true" ||
-  process.env.SEQUELIZE_SYNC_ALTER === "1" ||
-  (process.env.NODE_ENV === "development" && process.env.SEQUELIZE_SYNC_ALTER !== "false");
+  alterFlag === "true" ||
+  alterFlag === "1" ||
+  (alterFlag !== "false" && alterFlag !== "0");
 
 const syncOptions = shouldAlterSchema ? { alter: true } : {};
 
@@ -70,7 +71,6 @@ if (process.env.NODE_ENV !== "test") {
     })
     .catch((err) => {
       logger.error(`Database sync failed: ${err.message}`);
-      process.exit(1);
     });
 }
 
@@ -120,6 +120,10 @@ app.use("/vehicleapi", notificationRoutes);
 const PORT = process.env.PORT || 3200;
 
 if (process.env.NODE_ENV !== "test") {
+  process.on("unhandledRejection", (error) => {
+    logger.error(`Unhandled rejection: ${error?.message || error}`);
+  });
+
   app.listen(PORT, () => {
     logger.info(`Speckit App API running on port ${PORT}`);
   });

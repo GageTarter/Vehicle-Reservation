@@ -1,4 +1,5 @@
 import db from "../models/index.js";
+import logger from "../config/logger.js";
 
 const User = db.user;
 const Session = db.session;
@@ -20,23 +21,28 @@ export async function authenticate(req, res, next) {
     return res.status(401).send({ message: "Unauthorized! No token provided." });
   }
 
-  const session = await Session.findOne({
-    where: { token },
-    include: [{ model: User }],
-  });
-  const expired = !session || new Date(session.expirationDate).getTime() < Date.now();
+  try {
+    const session = await Session.findOne({
+      where: { token },
+      include: [{ model: User }],
+    });
+    const expired = !session || new Date(session.expirationDate).getTime() < Date.now();
 
-  if (expired || !session.user) {
-    return res.status(401).send({ message: "Unauthorized! Invalid or expired token." });
+    if (expired || !session.user) {
+      return res.status(401).send({ message: "Unauthorized! Invalid or expired token." });
+    }
+
+    req.user = {
+      id: session.user.id,
+      role: session.user.role,
+      area_id: session.user.area_id,
+      email: session.user.email,
+    };
+    return next();
+  } catch (error) {
+    logger.error(`Authentication failed: ${error.message}`);
+    return res.status(500).send({ message: "Unable to verify the session." });
   }
-
-  req.user = {
-    id: session.user.id,
-    role: session.user.role,
-    area_id: session.user.area_id,
-    email: session.user.email,
-  };
-  return next();
 }
 
 export function requireUserManager(req, res, next) {
