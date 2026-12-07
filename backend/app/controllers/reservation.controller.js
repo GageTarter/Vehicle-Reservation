@@ -65,8 +65,15 @@ async function present(row) {
   const driver = row.driver || (row.driverId ? await Driver.findByPk(row.driverId) : null);
   const vehicle = row.vehicle || (row.vehicleId ? await Vehicle.findByPk(row.vehicleId) : null);
   const areaId = vehicle?.area_id ?? null;
-  const area = areaId != null ? await db.area.findByPk(areaId) : null;
-  const instruction = await instructionFor({ vehicle, vehicleId: row.vehicleId });
+  let area = null;
+  let instruction = null;
+
+  try {
+    area = areaId != null ? await db.area.findByPk(areaId) : null;
+    instruction = await instructionFor({ vehicle, vehicleId: row.vehicleId });
+  } catch (error) {
+    logger.error(`Failed to load reservation area details: ${error.message}`);
+  }
 
   if (!row.vehicle && vehicle) {
     row.vehicle = vehicle;

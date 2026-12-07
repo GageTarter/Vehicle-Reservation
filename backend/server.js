@@ -18,14 +18,6 @@ import db from "./app/models/index.js";
 import logger from "./app/config/logger.js";
 import { runDayBeforeNotifications } from "./app/services/notificationService.js";
 
-const alterFlag = process.env.SEQUELIZE_SYNC_ALTER;
-const shouldAlterSchema =
-  alterFlag === "true" ||
-  alterFlag === "1" ||
-  (alterFlag !== "false" && alterFlag !== "0");
-
-const syncOptions = shouldAlterSchema ? { alter: true } : {};
-
 async function dropNumberedUniqueIndexes(table, namePattern) {
   const [tables] = await db.sequelize.query("SHOW TABLES");
   const hasTable = tables.some((row) => Object.values(row)[0] === table);
@@ -82,12 +74,16 @@ async function addMissingColumns() {
         continue;
       }
 
-      await queryInterface.addColumn(tableName, columnName, {
-        type: attribute.type,
-        allowNull: true,
-      });
-      existing.add(columnName);
-      logger.info(`Added missing column ${tableName}.${columnName}.`);
+      try {
+        await queryInterface.addColumn(tableName, columnName, {
+          type: attribute.type,
+          allowNull: true,
+        });
+        existing.add(columnName);
+        logger.info(`Added missing column ${tableName}.${columnName}.`);
+      } catch (error) {
+        logger.error(`Could not add ${tableName}.${columnName}: ${error.message}`);
+      }
     }
   }
 }
@@ -100,11 +96,14 @@ async function repairSchema() {
     logger.error(`Could not drop extra indexes: ${error.message}`);
   }
 
-  try {
-    await db.sequelize.sync(syncOptions);
-    logger.info(syncOptions.alter ? "Database sync completed with alter: true." : "Database sync completed.");
-  } catch (error) {
-    logger.error(`Database sync failed: ${error.message}`);
+  const models = Object.values(db).filter((value) => value?.rawAttributes);
+
+  for (const model of models) {
+    try {
+      await model.sync();
+    } catch (error) {
+      logger.error(`Sync failed for ${model.tableName || model.name}: ${error.message}`);
+    }
   }
 
   try {
