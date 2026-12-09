@@ -24,6 +24,8 @@ const ocAcademic = {
     "on-secondary": "#FFFFFF",
     surface: "#F9F9FF",
     "surface-variant": "#E7E0E1",
+    // Text on surface-variant (snackbars, tooltips). Vuetify's default is near-white for a dark grey.
+    "on-surface-variant": "#4F4445",
     "on-surface": "#1C1B1F",
     background: "#FFFFFF",
     "on-background": "#1C1B1F",

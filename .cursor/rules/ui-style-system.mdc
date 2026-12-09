@@ -28,6 +28,7 @@ Hex values live **only** in `plugins/vuetify.js`. Views and components use Vueti
 | `on-secondary` | `#FFFFFF` | Text/icons on secondary |
 | `surface` | `#F9F9FF` | Cards, panels, elevated surfaces |
 | `surface-variant` | `#E7E0E1` | Subtle fills, dividers adjacent |
+| `on-surface-variant` | `#4F4445` | Text on surface-variant (snackbars, tooltips) |
 | `background` | `#FFFFFF` | App page background |
 | `outline` | `#857373` | Borders, hairlines, inactive strokes |
 
