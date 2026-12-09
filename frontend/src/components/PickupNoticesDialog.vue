@@ -17,7 +17,8 @@ const loading = ref(false);
 const sending = ref(false);
 const error = ref("");
 const notices = ref([]);
-const windowStart = ref(null);
+const tripDate = ref(null);
+const timeZone = ref(undefined);
 const selectedIds = ref([]);
 
 const sendable = computed(() => notices.value.filter((notice) => !notice.problem));
@@ -25,6 +26,7 @@ const count = computed(() => selectedIds.value.length);
 
 function when(value) {
   return new Date(value).toLocaleString([], {
+    timeZone: timeZone.value,
     month: "short",
     day: "numeric",
     hour: "numeric",
@@ -32,10 +34,18 @@ function when(value) {
   });
 }
 
+/** The campus calendar day the server counts as tomorrow, e.g. "Wednesday, December 9". */
 function tripDay() {
-  return windowStart.value
-    ? new Date(windowStart.value).toLocaleDateString([], { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" })
-    : "tomorrow";
+  if (!tripDate.value) {
+    return "tomorrow";
+  }
+  // tripDate is a plain YYYY-MM-DD; read it at noon UTC so no time zone can shift the day.
+  return new Date(`${tripDate.value}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
 }
 
 function toggle(id, checked) {
@@ -78,7 +88,8 @@ async function load() {
   try {
     const { data } = await reservationServices.previewPreTripNotices();
     notices.value = data.notices;
-    windowStart.value = data.windowStart;
+    tripDate.value = data.tripDate || null;
+    timeZone.value = data.timeZone || undefined;
     selectedIds.value = sendable.value.map((notice) => notice.reservationId);
   } catch (err) {
     error.value = err.response?.data?.message || "Unable to load pickup notices.";
@@ -119,12 +130,12 @@ watch(open, (isOpen) => {
 
         <template v-if="!loading && !error">
           <p v-if="notices.length === 0">
-            No reserved trips start tomorrow ({{ tripDay() }}, UTC) that still need a pickup notice.
+            No reserved trips start tomorrow ({{ tripDay() }}) that still need a pickup notice.
           </p>
 
           <template v-else>
             <p class="mb-2">
-              Choose who gets pickup and return instructions for trips on {{ tripDay() }} (UTC).
+              Choose who gets pickup and return instructions for trips on {{ tripDay() }}.
             </p>
             <v-list lines="three" density="compact">
               <v-list-item v-for="notice in notices" :key="notice.reservationId" :data-reservation-id="notice.reservationId">

@@ -1,6 +1,7 @@
 import db from "../models/index.js";
 import { sendEmail } from "./mailer.js";
 import logger from "../config/logger.js";
+import { campusDate, campusTomorrow } from "../config/campusTime.js";
 
 export const STATUS_CHANGE = "Status Change";
 export const PICKUP_INSTRUCTIONS = "Pickup and Return Instructions";
@@ -19,16 +20,9 @@ function requestorName(user) {
   return `${user?.fName || ""} ${user?.lName || ""}`.trim() || "Requestor";
 }
 
-function ymd(value) {
-  const date = value instanceof Date ? value : new Date(value);
-  return date.toISOString().slice(0, 10);
-}
-
+/** True when the trip starts on the next calendar day on campus. */
 export function isDayBeforeDue(startDatetime, now = new Date()) {
-  const start = startDatetime instanceof Date ? startDatetime : new Date(startDatetime);
-  const due = new Date(start);
-  due.setUTCDate(due.getUTCDate() - 1);
-  return ymd(due) === ymd(now);
+  return campusDate(startDatetime) === campusTomorrow(now).date;
 }
 
 export async function recordNotification({ reservationId, recipientEmail, notificationType }) {

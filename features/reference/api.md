@@ -308,7 +308,7 @@ Header: `Authorization: Bearer <token>`. Admin only. Optional query `now=<ISO da
 
 | Status | When |
 |--------|------|
-| `200` | `{ windowStart, windowEnd, notices: [{ reservationId, requestorName, requestorEmail, partyName, vehicleName, destinationName, startAt, endAt, problem }] }` — `reserved` trips starting tomorrow (UTC) without a pickup notice yet |
+| `200` | `{ tripDate, timeZone, windowStart, windowEnd, notices: [{ reservationId, requestorName, requestorEmail, partyName, vehicleName, destinationName, startAt, endAt, problem }] }` — `reserved` trips starting tomorrow on campus (`APP_TIMEZONE`, default America/Chicago) without a pickup notice yet |
 | `400` | `now` is not a valid date |
 | `401` | Missing or invalid session |
 | `403` | Authenticated non-admin |

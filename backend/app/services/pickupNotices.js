@@ -8,14 +8,8 @@ import {
   buildDayBeforeEmail,
   recordNotification,
 } from "./notificationService.js";
+import { campusTomorrow } from "../config/campusTime.js";
 
-/** Pickup notices go out for trips that start on the next UTC calendar day. */
-export function tomorrowWindow(nowInput) {
-  const now = nowInput ? new Date(nowInput) : new Date();
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 2));
-  return { start, end };
-}
 
 function fullName(user) {
   return `${user?.fName || ""} ${user?.lName || ""}`.trim() || null;
@@ -68,7 +62,8 @@ async function dueReservations({ start, end }, reservationIds) {
 
 /** Trips an admin can send a pickup notice for right now, with who and what each one is for. */
 export async function listDuePickupNotices(nowInput) {
-  const window = tomorrowWindow(nowInput);
+  // Pickup notices go out for trips that start on the next calendar day on campus.
+  const window = campusTomorrow(nowInput ?? new Date());
   const rows = await dueReservations(window);
   const notices = [];
 
@@ -79,7 +74,13 @@ export async function listDuePickupNotices(nowInput) {
     notices.push({ ...describe(row), problem: problemFor(row) });
   }
 
-  return { windowStart: iso(window.start), windowEnd: iso(window.end), notices };
+  return {
+    tripDate: window.date,
+    timeZone: window.timeZone,
+    windowStart: iso(window.start),
+    windowEnd: iso(window.end),
+    notices,
+  };
 }
 
 async function sendOne(row) {
@@ -120,7 +121,7 @@ async function sendOne(row) {
  * Returns who received a notice and why any selected trip was skipped.
  */
 export async function sendPickupNotices({ now, reservationIds } = {}) {
-  const rows = await dueReservations(tomorrowWindow(now), reservationIds);
+  const rows = await dueReservations(campusTomorrow(now ?? new Date()), reservationIds);
   const dueIds = new Set(rows.map((row) => row.id));
   const notices = [];
   const skipped = (reservationIds || [])

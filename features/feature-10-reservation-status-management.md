@@ -50,7 +50,7 @@
 - **FR-003**: Mail MUST go through a single `backend/app/services/mailer.js` module (send function). Tests MUST stub this module. Do not add an observability platform.
 - **FR-004**: Create (Feature 8) sets `requested` — that initial insert MUST send the status email once (`requested`).
 - **FR-005**: Feature 9 assignment and awaiting MUST send the status email after a successful status change.
-- **FR-006**: `GET` and `POST /vehicles/reservations/pre-trip-notices` MUST require `authenticate` and `requireAdmin`. A trip is **due** when it is `reserved`, its UTC calendar date of `startAt` is **tomorrow** relative to `now` (default `Date.now()`; tests MAY pass `now` as a query parameter on `GET` or in the JSON body on `POST`), and it has not been sent a pickup notice.
+- **FR-006**: `GET` and `POST /vehicles/reservations/pre-trip-notices` MUST require `authenticate` and `requireAdmin`. A trip is **due** when it is `reserved`, its campus calendar date of `startAt` is **tomorrow** (campus time zone from `APP_TIMEZONE`, default `America/Chicago`; e.g. at 11 pm Dec 8 Central, tomorrow is Dec 9; counting in UTC, where it is already Dec 9, would wrongly pick Dec 10) relative to `now` (default `Date.now()`; tests MAY pass `now` as a query parameter on `GET` or in the JSON body on `POST`), and it has not been sent a pickup notice.
 - **FR-006a**: `GET` MUST list every due trip with reservation id, requestor name and email, party name, vehicle name, destination name, start and end, and a `problem` (`"No email on file"`, `"No vehicle assigned"`, or `null`).
 - **FR-006b**: `POST` MAY take `reservationIds` (1–200 positive integers). When given, only those due trips are emailed; a selected trip that is not due is returned in `skipped` with reason `not_due`. When omitted, every due trip is emailed. Any other `reservationIds` value MUST return `400`.
 - **FR-006c**: `POST` MUST return `sent`, `notices` (each sent notice with reservation id, recipient `to`, requestor name, vehicle, destination, start and end) and `skipped` (reservation id and reason: `not_due`, `already_sent`, `no_email`, `no_vehicle`, `delivery_failed`).
@@ -113,8 +113,10 @@ Existing Feature 8/9 routes gain mail side effects; their HTTP contracts stay th
 **Preview success (`200`):**
 ```json
 {
-  "windowStart": "2026-11-20T00:00:00.000Z",
-  "windowEnd": "2026-11-21T00:00:00.000Z",
+  "tripDate": "2026-11-20",
+  "timeZone": "America/Chicago",
+  "windowStart": "2026-11-20T06:00:00.000Z",
+  "windowEnd": "2026-11-21T06:00:00.000Z",
   "notices": [
     { "reservationId": 7, "requestorName": "Riley Rider", "requestorEmail": "riley@example.com",
       "partyName": "Debate team", "vehicleName": "Van C", "destinationName": "Tulsa",
@@ -141,7 +143,7 @@ Existing Feature 8/9 routes gain mail side effects; their HTTP contracts stay th
 
 ## Screen Requirements
 
-No new requestor screen. **Need Vehicle** (Feature 9) gains a **Send pickup notices** button (`oc-cta`) that opens a **Pickup notices** dialog. The dialog loads the preview and lists each due trip with requestor name and email, vehicle → destination, party and times. Each trip has a checkbox, checked by default; trips with a `problem` are disabled and show the problem. **Send to <n> requestor(s)** posts the checked `reservationIds`. With no due trips the dialog says **No reserved trips start tomorrow (<day>, UTC) that still need a pickup notice.** and offers no send button.
+No new requestor screen. **Need Vehicle** (Feature 9) gains a **Send pickup notices** button (`oc-cta`) that opens a **Pickup notices** dialog. The dialog loads the preview and lists each due trip with requestor name and email, vehicle → destination, party and times. Each trip has a checkbox, checked by default; trips with a `problem` are disabled and show the problem. **Send to <n> requestor(s)** posts the checked `reservationIds`. With no due trips the dialog says **No reserved trips start tomorrow (<campus day>) that still need a pickup notice.** and offers no send button.
 
 After sending, a `<v-snackbar>` names who was emailed: **"Pickup notice sent to <name> (<email>) for <vehicle>."** for one, or **"Sent <n> pickup notices: <name> (<vehicle>), …"** for several, followed by **"Not sent: <name> (<reason>)."** for any skipped trip.
 

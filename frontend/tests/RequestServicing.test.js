@@ -79,11 +79,18 @@ describe("Feature 9 — Vehicle Assignment and Availability", () => {
       return document.body.querySelector(`[data-reservation-id="${id}"] input[type="checkbox"]`);
     }
 
-    async function openDialog(notices) {
+    async function openDialog(notices, window = {}) {
       document.body.innerHTML = "";
       reservationServices.list.mockResolvedValue({ data: [] });
       reservationServices.previewPreTripNotices.mockResolvedValue({
-        data: { windowStart: "2026-11-20T00:00:00.000Z", windowEnd: "2026-11-21T00:00:00.000Z", notices },
+        data: {
+          tripDate: "2026-11-20",
+          timeZone: "America/Chicago",
+          windowStart: "2026-11-20T06:00:00.000Z",
+          windowEnd: "2026-11-21T06:00:00.000Z",
+          notices,
+          ...window,
+        },
       });
       const { wrapper } = await mountWithPlugins(RequestServicing, { attachTo: document.body });
       await flushPromises();
@@ -108,6 +115,18 @@ describe("Feature 9 — Vehicle Assignment and Availability", () => {
       expect(bodyText()).toContain("Tulsa");
       expect(bodyText()).toContain("Debate team");
       expect(reservationServices.sendPreTripNotices).not.toHaveBeenCalled();
+      wrapper.unmount();
+    });
+
+    it("names tomorrow by the campus date, not the UTC date", async () => {
+      const wrapper = await openDialog([], {
+        tripDate: "2026-12-09",
+        windowStart: "2026-12-09T06:00:00.000Z",
+        windowEnd: "2026-12-10T06:00:00.000Z",
+      });
+
+      expect(bodyText()).toContain("Wednesday, December 9");
+      expect(bodyText()).not.toContain("UTC");
       wrapper.unmount();
     });
 

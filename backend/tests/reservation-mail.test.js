@@ -228,7 +228,14 @@ describe("Feature 10 — Reservation Status Management", () => {
   describe("US-10.4 — Admin chooses who gets pickup notices", () => {
     const NOW = "2026-11-19T12:00:00.000Z";
 
-    async function dueTrip({ email, name = "Van C", status = "reserved", startAt = "2026-11-20T14:00:00.000Z", sentAt = null } = {}) {
+    async function dueTrip({
+      email,
+      name = "Van C",
+      status = "reserved",
+      startAt = "2026-11-20T14:00:00.000Z",
+      endAt = "2026-11-20T18:00:00.000Z",
+      sentAt = null,
+    } = {}) {
       const admin = await createUserWithSession("admin");
       const requestor = await createUserWithSession("user", email);
       await requestor.user.update({ fName: "Riley", lName: `Rider${sequence}` });
@@ -236,7 +243,7 @@ describe("Feature 10 — Reservation Status Management", () => {
       const destination = await createDestination();
       const vehicle = await db.vehicle.create(kitVehicleFields({ userId: admin.user.id, name, area_id: 1 }));
       const reservation = await db.reservation.create({
-        ...tripBody(driver.id, destination.id, { startAt, endAt: "2026-11-20T18:00:00.000Z", partyName: "Debate team" }),
+        ...tripBody(driver.id, destination.id, { startAt, endAt, partyName: "Debate team" }),
         requestorUserId: requestor.user.id,
         status,
         vehicleId: vehicle.id,
@@ -268,7 +275,24 @@ describe("Feature 10 — Reservation Status Management", () => {
         startAt: "2026-11-20T14:00:00.000Z",
         endAt: "2026-11-20T18:00:00.000Z",
       });
-      expect(response.body.windowStart).toBe("2026-11-20T00:00:00.000Z");
+      expect(response.body.tripDate).toBe("2026-11-20");
+      expect(response.body.timeZone).toBe("America/Chicago");
+      expect(response.body.windowStart).toBe("2026-11-20T06:00:00.000Z");
+    });
+
+    it("Late evening on campus still treats the next campus day as tomorrow", async () => {
+      // 11:04 pm Dec 8 in Oklahoma is already Dec 9 in UTC.
+      const tomorrow = await dueTrip({ startAt: "2026-12-09T20:00:00.000Z", endAt: "2026-12-09T23:00:00.000Z" });
+      await dueTrip({ startAt: "2026-12-10T20:00:00.000Z", endAt: "2026-12-10T23:00:00.000Z" });
+
+      const response = await request(app)
+        .get("/vehicles/reservations/pre-trip-notices")
+        .query({ now: "2026-12-09T05:04:00.000Z" })
+        .set("Authorization", `Bearer ${tomorrow.admin.token}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.tripDate).toBe("2026-12-09");
+      expect(response.body.notices.map((notice) => notice.reservationId)).toEqual([tomorrow.reservation.id]);
     });
 
     it("Sends only the trips the admin selected and says who received them", async () => {
