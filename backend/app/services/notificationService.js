@@ -31,13 +31,22 @@ export function isDayBeforeDue(startDatetime, now = new Date()) {
   return ymd(due) === ymd(now);
 }
 
-async function recordNotification({ reservationId, recipientEmail, notificationType }) {
+export async function recordNotification({ reservationId, recipientEmail, notificationType }) {
   return db.emailNotification.create({
     reservation_id: reservationId,
     recipient_email: recipientEmail,
     notification_type: notificationType,
     sent_date: new Date(),
   });
+}
+
+function destinationName(reservation) {
+  return (
+    reservation.destination?.name ||
+    reservation.destinationName ||
+    (typeof reservation.destination === "string" ? reservation.destination : "") ||
+    "None"
+  );
 }
 
 export function buildStatusChangeEmail(reservation) {
@@ -52,9 +61,9 @@ export function buildStatusChangeEmail(reservation) {
       `Requestor: ${requestorName(user)}`,
       `Status: ${reservation.status}`,
       `Assigned vehicle: ${vehicle?.name || "None"}`,
-      `Start: ${formatDate(reservation.start_datetime)}`,
-      `End: ${formatDate(reservation.end_datetime)}`,
-      `Destination: ${reservation.destination?.name || reservation.destination || "None"}`,
+      `Start: ${formatDate(reservation.start_datetime || reservation.startAt)}`,
+      `End: ${formatDate(reservation.end_datetime || reservation.endAt)}`,
+      `Destination: ${destinationName(reservation)}`,
     ].join("\n"),
   };
 }
@@ -69,9 +78,11 @@ export function buildDayBeforeEmail(reservation, instructions) {
     text: [
       `Requestor: ${requestorName(user)}`,
       `Reservation ID: ${reservation.id}`,
+      `Party: ${reservation.partyName || "None"}`,
       `Assigned vehicle: ${vehicle?.name || "None"}`,
-      `Start: ${formatDate(reservation.start_datetime)}`,
-      `End: ${formatDate(reservation.end_datetime)}`,
+      `Destination: ${destinationName(reservation)}`,
+      `Start: ${formatDate(reservation.start_datetime || reservation.startAt)}`,
+      `End: ${formatDate(reservation.end_datetime || reservation.endAt)}`,
       `Pickup instructions: ${instructions?.pickup_instructions || ""}`,
       `Return instructions: ${instructions?.return_instructions || ""}`,
       `Contact information: ${instructions?.contact_information || ""}`,
@@ -88,7 +99,7 @@ export async function loadReservation(reservationId) {
 export async function sendStatusChangeNotification(reservation) {
   const message = buildStatusChangeEmail(reservation);
 
-  if (!message.to) {
+  if (!message.to?.trim()) {
     const error = new Error("A valid recipient email is required.");
     error.code = "MISSING_RECIPIENT";
     throw error;

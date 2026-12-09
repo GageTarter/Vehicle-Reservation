@@ -78,14 +78,30 @@ function statusColor(status) {
 
 function returnStatusLabel(status) {
   if (status === "awaiting_vehicle" || status === "unsafe_issue") {
-    return "Needs maintenance";
+    return "Needs repair";
   }
 
   if (status === "Returned") {
-    return "Returned";
+    return "Preventive care";
   }
 
   return status;
+}
+
+function maintainButtonLabel(vehicle) {
+  if (chosenVehicle.value?.id === vehicle.id) {
+    return "Selected";
+  }
+
+  if (vehicle.reservation_status === "Returned" && !vehicle.issue_id) {
+    if (/in progress/i.test(String(vehicle.return_history || ""))) {
+      return "Continue preventive check";
+    }
+
+    return "Start preventive check";
+  }
+
+  return "Maintain this vehicle";
 }
 
 function reasonLines(value) {
@@ -105,6 +121,30 @@ function toggleRequest(row) {
   nextStatus.value = row.status;
 }
 
+function issueReasonFromHistory(history) {
+  const lines = String(history || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .filter(
+      (line) =>
+        !/Maintenance completed/i.test(line) &&
+        !/\bSolved:/i.test(line)
+    );
+
+  const line = lines.at(-1) || "";
+  const parts = line
+    .split(" — ")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  if (parts.length >= 3) {
+    return parts.slice(2).join(" — ");
+  }
+
+  return line;
+}
+
 function useReturnedVehicle(vehicle) {
   chosenVehicle.value = vehicle;
   vehicleId.value = String(vehicle.id);
@@ -113,12 +153,12 @@ function useReturnedVehicle(vehicle) {
   errorMessage.value = "";
 
   if (!description.value.trim()) {
-    const reason = String(vehicle.return_history || "")
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .at(-1);
+    if (vehicle.reservation_status === "Returned" && !vehicle.issue_id) {
+      description.value = `Preventive maintenance check · ${vehicle.name} · ID ${vehicle.id}`;
+      return;
+    }
 
+    const reason = issueReasonFromHistory(vehicle.return_history);
     description.value = reason || `Maintenance for returned ${vehicle.name}.`;
   }
 }
@@ -228,10 +268,13 @@ onMounted(() => {
     </v-alert>
 
     <v-card v-if="canManage" class="mb-6" elevation="1" rounded="lg">
-      <v-card-title class="pt-4">Returned vehicles</v-card-title>
+      <v-card-title class="pt-4">Returned vehicles for preventive maintenance</v-card-title>
+      <v-card-subtitle class="pb-2">
+        Check vehicles after a trip ends, or repair ones returned with an issue.
+      </v-card-subtitle>
       <v-card-text class="pt-0">
         <v-alert v-if="returnedVehicles.length === 0" type="info" variant="tonal" class="mb-4">
-          No returned vehicles are waiting for maintenance.
+          No returned vehicles are waiting for preventive maintenance or repair.
         </v-alert>
         <div
           v-for="vehicle in returnedVehicles"
@@ -239,7 +282,7 @@ onMounted(() => {
           class="d-flex flex-wrap align-center justify-space-between ga-3 py-3"
         >
           <div>
-            <div class="text-subtitle-1">{{ vehicle.name }} · {{ vehicle.id }}</div>
+            <div class="text-subtitle-1">{{ vehicle.name }} · ID {{ vehicle.id }}</div>
             <div class="text-body-2 text-medium-emphasis">
               {{ reasonLines(vehicle.return_history)[0] || `Reservation ${vehicle.reservation_id || ""}` }}
             </div>
@@ -249,7 +292,7 @@ onMounted(() => {
               {{ returnStatusLabel(vehicle.reservation_status) }}
             </v-chip>
             <v-btn variant="text" color="primary" @click="useReturnedVehicle(vehicle)">
-              {{ chosenVehicle?.id === vehicle.id ? "Selected" : "Maintain this vehicle" }}
+              {{ maintainButtonLabel(vehicle) }}
             </v-btn>
           </div>
         </div>

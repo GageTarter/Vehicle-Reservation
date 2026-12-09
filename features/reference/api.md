@@ -21,7 +21,8 @@ Auth routes are mounted at `/vehicles`. The starter health check stays at `/api/
 | `GET` | `/vehicles/reservations/:id` | Yes | Fetch one reservation the caller may read | Feature 8 |
 | `PUT` | `/vehicles/reservations/:id` | Yes | Update a `requested` reservation owned by the caller | Feature 8 |
 | `PUT` | `/vehicles/reservations/:id/assignment` | Yes + admin | Assign a vehicle (`reserved`) or mark awaiting (`vehicleId` null) | Feature 9 |
-| `POST` | `/vehicles/reservations/pre-trip-notices` | Yes + admin | Send day-before pickup instruction emails | Feature 10 |
+| `GET` | `/vehicles/reservations/pre-trip-notices` | Yes + admin | List trips due a pickup notice, with recipient, vehicle and destination | Feature 10 |
+| `POST` | `/vehicles/reservations/pre-trip-notices` | Yes + admin | Send pickup notices to selected due trips | Feature 10 |
 | `GET` | `/vehicles/reservations/calendar` | Yes + admin | Reservations overlapping a Monday-start UTC week (`weekStart`) | Feature 11 |
 | `GET` | `/vehicles/drivers` | Yes | Approved drivers (`status` `approved`) | Feature 8 |
 | `GET` | `/vehicles/destinations` | Yes | Destinations for the request form | Feature 8 |
@@ -301,13 +302,25 @@ Assign body: `{ "vehicleId": 7 }`. Awaiting body: `{ "vehicleId": null }`.
 | `404` | Reservation or vehicle not found |
 | `409` | `{ "message": "Vehicle is not available for this time." }` — overlapping `reserved` trip |
 
-### `POST /vehicles/reservations/pre-trip-notices`
+### `GET /vehicles/reservations/pre-trip-notices`
 
-Header: `Authorization: Bearer <token>`. Admin only. Optional body `{ "now": "<ISO datetime>" }` for tests.
+Header: `Authorization: Bearer <token>`. Admin only. Optional query `now=<ISO datetime>` for tests.
 
 | Status | When |
 |--------|------|
-| `200` | `{ "sent": <n> }` — pickup emails sent for `reserved` trips starting tomorrow (UTC) that have not been emailed yet |
+| `200` | `{ windowStart, windowEnd, notices: [{ reservationId, requestorName, requestorEmail, partyName, vehicleName, destinationName, startAt, endAt, problem }] }` — `reserved` trips starting tomorrow (UTC) without a pickup notice yet |
+| `400` | `now` is not a valid date |
+| `401` | Missing or invalid session |
+| `403` | Authenticated non-admin |
+
+### `POST /vehicles/reservations/pre-trip-notices`
+
+Header: `Authorization: Bearer <token>`. Admin only. Optional body `{ "reservationIds": [<id>, …], "now": "<ISO datetime>" }`; without `reservationIds`, every due trip is emailed.
+
+| Status | When |
+|--------|------|
+| `200` | `{ sent, notices: [{ reservationId, to, requestorName, vehicleName, destinationName, startAt, endAt, … }], skipped: [{ reservationId, reason }] }` — `reason` is `not_due`, `already_sent`, `no_email`, `no_vehicle` or `delivery_failed` |
+| `400` | `reservationIds` is not a list of 1–200 positive integers, or `now` is not a valid date |
 | `401` | Missing or invalid session |
 | `403` | Authenticated non-admin |
 

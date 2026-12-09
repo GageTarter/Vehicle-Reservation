@@ -2,13 +2,14 @@
 import { onMounted, ref } from "vue";
 import reservationServices from "../services/reservationServices.js";
 import vehicleServices from "../services/vehicleServices.js";
+import PickupNoticesDialog from "../components/PickupNoticesDialog.vue";
 
 const loading = ref(true);
 const loadError = ref("");
 const formError = ref("");
 const dialog = ref(false);
 const saving = ref(false);
-const sendingNotices = ref(false);
+const noticesOpen = ref(false);
 const snackbar = ref(false);
 const snackbarText = ref("");
 const reservations = ref([]);
@@ -60,20 +61,9 @@ async function reserve() {
   }
 }
 
-async function sendPickupNotices() {
-  sendingNotices.value = true;
-  loadError.value = "";
-
-  try {
-    const response = await reservationServices.sendPreTripNotices();
-    const sent = response.data.sent;
-    snackbarText.value = `Sent ${sent} pickup ${sent === 1 ? "notice" : "notices"}.`;
-    snackbar.value = true;
-  } catch (err) {
-    loadError.value = err.response?.data?.message || "Unable to send pickup notices.";
-  } finally {
-    sendingNotices.value = false;
-  }
+function showNoticeResult(message) {
+  snackbarText.value = message;
+  snackbar.value = true;
 }
 
 onMounted(async () => {
@@ -96,7 +86,7 @@ onMounted(async () => {
   <v-container>
     <div class="d-flex align-center justify-space-between mb-4">
       <h1 class="text-h4">Need Vehicle</h1>
-      <v-btn color="primary" class="oc-cta" :loading="sendingNotices" @click="sendPickupNotices">
+      <v-btn color="primary" class="oc-cta" @click="noticesOpen = true">
         Send pickup notices
       </v-btn>
     </div>
@@ -148,6 +138,8 @@ onMounted(async () => {
       </v-card>
     </v-dialog>
 
-    <v-snackbar v-model="snackbar">{{ snackbarText }}</v-snackbar>
+    <PickupNoticesDialog v-model="noticesOpen" @sent="showNoticeResult" />
+
+    <v-snackbar v-model="snackbar" :timeout="8000" multi-line>{{ snackbarText }}</v-snackbar>
   </v-container>
 </template>

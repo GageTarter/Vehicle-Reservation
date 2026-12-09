@@ -17,11 +17,16 @@ function canManageInstructions(user, areaId) {
     return true;
   }
 
-  if (user.role === "area_admin") {
-    return user.area_id === areaId;
+  if (user.role === "area_admin" || user.role === "maintenance") {
+    return user.area_id != null && user.area_id === areaId;
   }
 
   return false;
+}
+
+async function areaNameFor(areaId) {
+  const area = await db.area.findByPk(areaId);
+  return area?.name || "";
 }
 
 function canViewReservation(user, reservation) {
@@ -36,11 +41,12 @@ function canViewReservation(user, reservation) {
   return false;
 }
 
-function toInstructionJson(row, areaId) {
+function toInstructionJson(row, areaId, areaName = "") {
   if (!row) {
     return {
       instruction_id: null,
       area_id: areaId,
+      area_name: areaName,
       pickup_instructions: "",
       return_instructions: "",
       contact_information: "",
@@ -50,6 +56,7 @@ function toInstructionJson(row, areaId) {
   return {
     instruction_id: row.instruction_id,
     area_id: row.area_id,
+    area_name: areaName,
     pickup_instructions: row.pickup_instructions,
     return_instructions: row.return_instructions,
     contact_information: row.contact_information || "",
@@ -88,7 +95,8 @@ controller.getInstructions = async (req, res) => {
     }
 
     const row = await db.areaInstruction.findOne({ where: { area_id: areaId } });
-    return res.status(200).send(toInstructionJson(row, areaId));
+    const areaName = await areaNameFor(areaId);
+    return res.status(200).send(toInstructionJson(row, areaId, areaName));
   } catch (error) {
     logger.error(`Failed to load area instructions: ${error.message}`);
     return res.status(500).send({ message: "Unable to load area instructions." });
