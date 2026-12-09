@@ -50,9 +50,12 @@
 - **FR-003**: Mail MUST go through a single `backend/app/services/mailer.js` module (send function). Tests MUST stub this module. Do not add an observability platform.
 - **FR-004**: Create (Feature 8) sets `requested` — that initial insert MUST send the status email once (`requested`).
 - **FR-005**: Feature 9 assignment and awaiting MUST send the status email after a successful status change.
-- **FR-006**: `POST /vehicles/reservations/pre-trip-notices` MUST require `authenticate` and `requireAdmin`. It sends pickup-instruction emails for each `reserved` reservation whose UTC calendar date of `startAt` is **tomorrow** relative to a `now` timestamp (default `Date.now()`; tests MAY pass `now` in the JSON body).
-- **FR-007**: A reservation MUST receive at most one pre-trip email. Persist `preTripEmailSentAt` when sent; skip rows where it is already set.
-- **FR-008**: Pre-trip email subject MUST be **Vehicle pickup instructions**. Body MUST include vehicle identifier (when `vehicleId` is set), parking/keys/return reminder text, and the area notice email when the assigned vehicle has an area (Feature 6). If the vehicle has no area, use the default body: **"Pick up the vehicle and keys as instructed by your area office. Return the vehicle with fuel, cleaned, and keys turned in."**
+- **FR-006**: `GET` and `POST /vehicles/reservations/pre-trip-notices` MUST require `authenticate` and `requireAdmin`. A trip is **due** when it is `reserved`, its UTC calendar date of `startAt` is **tomorrow** relative to `now` (default `Date.now()`; tests MAY pass `now` as a query parameter on `GET` or in the JSON body on `POST`), and it has not been sent a pickup notice.
+- **FR-006a**: `GET` MUST list every due trip with reservation id, requestor name and email, party name, vehicle name, destination name, start and end, and a `problem` (`"No email on file"`, `"No vehicle assigned"`, or `null`).
+- **FR-006b**: `POST` MAY take `reservationIds` (1–200 positive integers). When given, only those due trips are emailed; a selected trip that is not due is returned in `skipped` with reason `not_due`. When omitted, every due trip is emailed. Any other `reservationIds` value MUST return `400`.
+- **FR-006c**: `POST` MUST return `sent`, `notices` (each sent notice with reservation id, recipient `to`, requestor name, vehicle, destination, start and end) and `skipped` (reservation id and reason: `not_due`, `already_sent`, `no_email`, `no_vehicle`, `delivery_failed`).
+- **FR-007**: A reservation MUST receive at most one pre-trip email. Persist `preTripEmailSentAt` and a Feature 16 `email_notifications` row (type **Pickup and Return Instructions**) when sent; skip rows where either is already present.
+- **FR-008**: The pre-trip email MUST use the Feature 16 day-before email: subject **Pickup and return instructions for reservation <id>**, and a body with requestor, reservation id, party, assigned vehicle, destination, start, end, and the area's pickup instructions, return instructions and contact information.
 - **FR-009**: This feature MUST NOT introduce `returned`, checkout, or issue fields.
 - **FR-010**: Mailer failures MUST be logged with winston `error` and MUST NOT roll back the status change already committed.
 
@@ -67,7 +70,7 @@
 ## Edge Cases
 
 - Status change for a requestor with missing email → log error, no throw to the client.
-- Pre-trip POST with no matching trips → `200` and `{ "sent": 0 }`.
+- Pre-trip POST with no matching trips → `200` with `"sent": 0`.
 - Non-admin pre-trip POST → `403`.
 - `reserved` trip whose start is today or in two days → not selected.
 - `awaiting_vehicle` trip the day before start → no pre-trip email (must be `reserved`).
@@ -102,25 +105,45 @@
 
 | Method | Endpoint | Auth | Purpose |
 |--------|----------|------|---------|
-| `POST` | `/vehicles/reservations/pre-trip-notices` | Yes + admin | Send due pickup-instruction emails |
+| `GET` | `/vehicles/reservations/pre-trip-notices` | Yes + admin | List trips due a pickup notice and who each one goes to |
+| `POST` | `/vehicles/reservations/pre-trip-notices` | Yes + admin | Send pickup notices to the selected due trips |
 
 Existing Feature 8/9 routes gain mail side effects; their HTTP contracts stay the same.
 
-**Pre-trip body (optional):**
+**Preview success (`200`):**
 ```json
-{ "now": "2026-11-19T12:00:00.000Z" }
+{
+  "windowStart": "2026-11-20T00:00:00.000Z",
+  "windowEnd": "2026-11-21T00:00:00.000Z",
+  "notices": [
+    { "reservationId": 7, "requestorName": "Riley Rider", "requestorEmail": "riley@example.com",
+      "partyName": "Debate team", "vehicleName": "Van C", "destinationName": "Tulsa",
+      "startAt": "2026-11-20T14:00:00.000Z", "endAt": "2026-11-20T18:00:00.000Z", "problem": null }
+  ]
+}
 ```
 
-**Success (`200`):**
+**Send body (optional fields):**
 ```json
-{ "sent": 1 }
+{ "reservationIds": [7], "now": "2026-11-19T12:00:00.000Z" }
+```
+
+**Send success (`200`):**
+```json
+{
+  "sent": 1,
+  "notices": [{ "reservationId": 7, "to": "riley@example.com", "requestorName": "Riley Rider", "vehicleName": "Van C", "destinationName": "Tulsa", "startAt": "…", "endAt": "…" }],
+  "skipped": [{ "reservationId": 8, "reason": "already_sent" }]
+}
 ```
 
 ---
 
 ## Screen Requirements
 
-No new requestor screen. **Need Vehicle** (Feature 9) gains a **Send pickup notices** button (`oc-cta`) that calls the pre-trip endpoint and shows **"Sent <n> pickup notices."** (singular **"Sent 1 pickup notice."** when one is sent) in a `<v-snackbar>`.
+No new requestor screen. **Need Vehicle** (Feature 9) gains a **Send pickup notices** button (`oc-cta`) that opens a **Pickup notices** dialog. The dialog loads the preview and lists each due trip with requestor name and email, vehicle → destination, party and times. Each trip has a checkbox, checked by default; trips with a `problem` are disabled and show the problem. **Send to <n> requestor(s)** posts the checked `reservationIds`. With no due trips the dialog says **No reserved trips start tomorrow (<day>, UTC) that still need a pickup notice.** and offers no send button.
+
+After sending, a `<v-snackbar>` names who was emailed: **"Pickup notice sent to <name> (<email>) for <vehicle>."** for one, or **"Sent <n> pickup notices: <name> (<vehicle>), …"** for several, followed by **"Not sent: <name> (<reason>)."** for any skipped trip.
 
 Status chips on **My Requests** remain the Feature 8 display; no mailbox UI.
 
@@ -162,6 +185,36 @@ Status chips on **My Requests** remain the Feature 8 display; no mailbox UI.
 
 ---
 
+### US-10.4 — Admin chooses who gets pickup notices
+
+#### Scenario: Preview lists each due trip with requestor, vehicle, destination and times
+*   **Given** I am signed in as an admin and one `reserved` trip starts tomorrow
+*   **When** I send `GET /vehicles/reservations/pre-trip-notices`
+*   **Then** only that trip is listed, with requestor name and email, party, vehicle, destination, start and end
+
+#### Scenario: Sends only the trips the admin selected and says who received them
+*   **Given** two due trips
+*   **When** I `POST` with `reservationIds` naming one of them
+*   **Then** only that requestor is emailed, the response names them, and the other trip stays unsent
+
+#### Scenario: Email names the vehicle, destination, times, area instructions and contact, and is recorded
+*   **Given** the vehicle's area has pickup and return instructions and contact information
+*   **When** its trip's notice is sent
+*   **Then** the email contains all of them and an **Pickup and Return Instructions** notification record is saved
+
+#### Scenario: A selected trip that is not due is skipped with a reason
+*   **When** I `POST` an id whose trip is not due
+*   **Then** nothing is emailed and `skipped` lists it with reason `not_due`
+
+#### Scenario: Rejects a reservationIds value that is not a list of ids
+*   **When** `reservationIds` is a string, empty, or holds non-positive or non-integer values
+*   **Then** the API returns `400`
+
+#### Scenario: Requestor cannot preview pickup notices
+*   **Given** I am signed in as a user
+*   **When** I send `GET /vehicles/reservations/pre-trip-notices`
+*   **Then** the API returns `403`
+
 ### US-10.2 — Day-before pickup instructions
 
 #### Scenario: Admin sends pre-trip notices the day before a reserved trip
@@ -170,7 +223,7 @@ Status chips on **My Requests** remain the Feature 8 display; no mailbox UI.
 *   **And** `preTripEmailSentAt` is null
 *   **When** I send `POST /vehicles/reservations/pre-trip-notices` with that `now`
 *   **Then** the API returns `200` with `"sent": 1`
-*   **And** the mailer subject is **Vehicle pickup instructions**
+*   **And** the mailer subject starts with **Pickup and return instructions**
 *   **And** `preTripEmailSentAt` is set
 
 #### Scenario: Pre-trip notice is not sent twice
@@ -206,6 +259,13 @@ Status chips on **My Requests** remain the Feature 8 display; no mailbox UI.
 | US-10.2 | Admin sends pre-trip notices the day before a reserved trip | `backend/tests/reservation-mail.test.js` | `Admin sends pre-trip notices the day before a reserved trip` |
 | US-10.2 | Pre-trip notice is not sent twice | `backend/tests/reservation-mail.test.js` | `Pre-trip notice is not sent twice` |
 | US-10.2 | Requestor cannot send pre-trip notices | `backend/tests/reservation-mail.test.js` | `Requestor cannot send pre-trip notices` |
+| US-10.4 | Preview lists each due trip with requestor, vehicle, destination and times | `backend/tests/reservation-mail.test.js` | same |
+| US-10.4 | Sends only the trips the admin selected and says who received them | `backend/tests/reservation-mail.test.js` | same |
+| US-10.4 | Email names the vehicle, destination, times, area instructions and contact, and is recorded | `backend/tests/reservation-mail.test.js` | same |
+| US-10.4 | A selected trip that is not due is skipped with a reason | `backend/tests/reservation-mail.test.js` | same |
+| US-10.4 | Rejects a reservationIds value that is not a list of ids | `backend/tests/reservation-mail.test.js` | same |
+| US-10.4 | Requestor cannot preview pickup notices | `backend/tests/reservation-mail.test.js` | same |
+| US-10.4 | Pickup notices dialog (list, select, recipient messages) | `frontend/tests/RequestServicing.test.js` | `Feature 10 — Admin chooses who gets pickup notices` |
 | US-10.3 | Re-assigning the same reserved vehicle does not send a second status email | `backend/tests/reservation-mail.test.js` | `Re-assigning the same reserved vehicle does not send a second status email` |
 
 ---

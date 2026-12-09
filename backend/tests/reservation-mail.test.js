@@ -176,11 +176,11 @@ describe("Feature 10 — Reservation Status Management", () => {
         .send({ now: "2026-11-19T12:00:00.000Z" });
 
       expect(response.status).toBe(200);
-      expect(response.body).toEqual({ sent: 1 });
+      expect(response.body.sent).toBe(1);
       expect(send).toHaveBeenCalledWith(
         expect.objectContaining({
           to: "rider@example.com",
-          subject: "Vehicle pickup instructions",
+          subject: expect.stringContaining("Pickup and return instructions"),
         }),
       );
       await reservation.reload();
@@ -209,7 +209,7 @@ describe("Feature 10 — Reservation Status Management", () => {
         .send({ now: "2026-11-19T12:00:00.000Z" });
 
       expect(response.status).toBe(200);
-      expect(response.body).toEqual({ sent: 0 });
+      expect(response.body.sent).toBe(0);
       expect(send).not.toHaveBeenCalled();
     });
 
@@ -220,6 +220,146 @@ describe("Feature 10 — Reservation Status Management", () => {
         .post("/vehicles/reservations/pre-trip-notices")
         .set("Authorization", `Bearer ${requestor.token}`)
         .send({});
+
+      expect(response.status).toBe(403);
+    });
+  });
+
+  describe("US-10.4 — Admin chooses who gets pickup notices", () => {
+    const NOW = "2026-11-19T12:00:00.000Z";
+
+    async function dueTrip({ email, name = "Van C", status = "reserved", startAt = "2026-11-20T14:00:00.000Z", sentAt = null } = {}) {
+      const admin = await createUserWithSession("admin");
+      const requestor = await createUserWithSession("user", email);
+      await requestor.user.update({ fName: "Riley", lName: `Rider${sequence}` });
+      const driver = await createDriver();
+      const destination = await createDestination();
+      const vehicle = await db.vehicle.create(kitVehicleFields({ userId: admin.user.id, name, area_id: 1 }));
+      const reservation = await db.reservation.create({
+        ...tripBody(driver.id, destination.id, { startAt, endAt: "2026-11-20T18:00:00.000Z", partyName: "Debate team" }),
+        requestorUserId: requestor.user.id,
+        status,
+        vehicleId: vehicle.id,
+        preTripEmailSentAt: sentAt,
+      });
+      return { admin, requestor, vehicle, destination, reservation };
+    }
+
+    it("Preview lists each due trip with requestor, vehicle, destination and times", async () => {
+      const trip = await dueTrip({ email: "riley@example.com" });
+      await dueTrip({ startAt: "2026-11-22T14:00:00.000Z" });
+      await dueTrip({ status: "requested" });
+      await dueTrip({ sentAt: new Date("2026-11-19T08:00:00.000Z") });
+
+      const response = await request(app)
+        .get("/vehicles/reservations/pre-trip-notices")
+        .query({ now: NOW })
+        .set("Authorization", `Bearer ${trip.admin.token}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body.notices).toHaveLength(1);
+      expect(response.body.notices[0]).toMatchObject({
+        reservationId: trip.reservation.id,
+        requestorName: expect.stringContaining("Riley"),
+        requestorEmail: "riley@example.com",
+        partyName: "Debate team",
+        vehicleName: "Van C",
+        destinationName: trip.destination.name,
+        startAt: "2026-11-20T14:00:00.000Z",
+        endAt: "2026-11-20T18:00:00.000Z",
+      });
+      expect(response.body.windowStart).toBe("2026-11-20T00:00:00.000Z");
+    });
+
+    it("Sends only the trips the admin selected and says who received them", async () => {
+      const chosen = await dueTrip({ email: "chosen@example.com", name: "Van D" });
+      const other = await dueTrip({ email: "other@example.com" });
+      send.mockClear();
+
+      const response = await request(app)
+        .post("/vehicles/reservations/pre-trip-notices")
+        .set("Authorization", `Bearer ${chosen.admin.token}`)
+        .send({ now: NOW, reservationIds: [chosen.reservation.id] });
+
+      expect(response.status).toBe(200);
+      expect(response.body.sent).toBe(1);
+      expect(response.body.notices).toEqual([
+        expect.objectContaining({
+          reservationId: chosen.reservation.id,
+          to: "chosen@example.com",
+          requestorName: expect.stringContaining("Riley"),
+          vehicleName: "Van D",
+          destinationName: chosen.destination.name,
+        }),
+      ]);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send.mock.calls[0][0].to).toBe("chosen@example.com");
+      await other.reservation.reload();
+      expect(other.reservation.preTripEmailSentAt).toBeNull();
+    });
+
+    it("Email names the vehicle, destination, times, area instructions and contact, and is recorded", async () => {
+      const trip = await dueTrip({ email: "riley@example.com", name: "Van E" });
+      await db.areaInstruction.create({
+        area_id: 1,
+        pickup_instructions: "Keys are at the Athletics front desk.",
+        return_instructions: "Park in lot B and refuel.",
+        contact_information: "Athletics office, 405-555-0100",
+      });
+      send.mockClear();
+
+      await request(app)
+        .post("/vehicles/reservations/pre-trip-notices")
+        .set("Authorization", `Bearer ${trip.admin.token}`)
+        .send({ now: NOW, reservationIds: [trip.reservation.id] });
+
+      const body = send.mock.calls[0][0].body;
+      expect(body).toContain("Van E");
+      expect(body).toContain(trip.destination.name);
+      expect(body).toContain("Debate team");
+      expect(body).toContain("2026-11-20T14:00:00.000Z");
+      expect(body).toContain("Keys are at the Athletics front desk.");
+      expect(body).toContain("Park in lot B and refuel.");
+      expect(body).toContain("Athletics office, 405-555-0100");
+
+      const history = await db.emailNotification.findAll({ where: { reservation_id: trip.reservation.id } });
+      expect(history.map((row) => row.notification_type)).toContain("Pickup and Return Instructions");
+    });
+
+    it("A selected trip that is not due is skipped with a reason", async () => {
+      const trip = await dueTrip({ startAt: "2026-11-25T14:00:00.000Z" });
+      send.mockClear();
+
+      const response = await request(app)
+        .post("/vehicles/reservations/pre-trip-notices")
+        .set("Authorization", `Bearer ${trip.admin.token}`)
+        .send({ now: NOW, reservationIds: [trip.reservation.id] });
+
+      expect(response.status).toBe(200);
+      expect(response.body.sent).toBe(0);
+      expect(response.body.skipped).toEqual([{ reservationId: trip.reservation.id, reason: "not_due" }]);
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("Rejects a reservationIds value that is not a list of ids", async () => {
+      const admin = await createUserWithSession("admin");
+
+      for (const reservationIds of ["5", [0], ["abc"], [1.5]]) {
+        const response = await request(app)
+          .post("/vehicles/reservations/pre-trip-notices")
+          .set("Authorization", `Bearer ${admin.token}`)
+          .send({ reservationIds });
+
+        expect(response.status).toBe(400);
+      }
+    });
+
+    it("Requestor cannot preview pickup notices", async () => {
+      const requestor = await createUserWithSession("user");
+
+      const response = await request(app)
+        .get("/vehicles/reservations/pre-trip-notices")
+        .set("Authorization", `Bearer ${requestor.token}`);
 
       expect(response.status).toBe(403);
     });

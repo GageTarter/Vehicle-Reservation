@@ -17,6 +17,10 @@ const reservationServices = {
     return apiClient.put(`vehicles/reservations/${id}/assignment`, body);
   },
 
+  previewPreTripNotices() {
+    return apiClient.get("vehicles/reservations/pre-trip-notices");
+  },
+
   sendPreTripNotices(body = {}) {
     return apiClient.post("vehicles/reservations/pre-trip-notices", body);
   },

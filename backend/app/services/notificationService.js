@@ -31,7 +31,7 @@ export function isDayBeforeDue(startDatetime, now = new Date()) {
   return ymd(due) === ymd(now);
 }
 
-async function recordNotification({ reservationId, recipientEmail, notificationType }) {
+export async function recordNotification({ reservationId, recipientEmail, notificationType }) {
   return db.emailNotification.create({
     reservation_id: reservationId,
     recipient_email: recipientEmail,
@@ -69,7 +69,9 @@ export function buildDayBeforeEmail(reservation, instructions) {
     text: [
       `Requestor: ${requestorName(user)}`,
       `Reservation ID: ${reservation.id}`,
+      `Party: ${reservation.partyName || "None"}`,
       `Assigned vehicle: ${vehicle?.name || "None"}`,
+      `Destination: ${reservation.destination?.name || "None"}`,
       `Start: ${formatDate(reservation.start_datetime)}`,
       `End: ${formatDate(reservation.end_datetime)}`,
       `Pickup instructions: ${instructions?.pickup_instructions || ""}`,

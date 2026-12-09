@@ -3,7 +3,7 @@ import db from "../models/index.js";
 import { UNSAFE_ISSUE_TYPES } from "../issues/issueTypes.js";
 import logger from "../config/logger.js";
 import { getAccessibleReservationOrNull } from "../authorization/reservationAccess.js";
-import { notifyStatusChange, sendDuePreTripNotices } from "../services/reservationMail.js";
+import { notifyStatusChange } from "../services/reservationMail.js";
 
 const Reservation = db.reservation;
 const Driver = db.driver;
@@ -327,11 +327,6 @@ exports.assign = async (req, res) => {
     await notifyStatusChange(row);
   }
   return res.status(200).send(await present(row));
-};
-
-exports.sendPreTripNotices = async (req, res) => {
-  const sent = await sendDuePreTripNotices(req.body?.now);
-  return res.status(200).send({ sent });
 };
 
 exports.calendar = async (req, res) => {
