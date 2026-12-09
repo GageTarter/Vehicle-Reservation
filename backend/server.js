@@ -18,13 +18,6 @@ import db from "./app/models/index.js";
 import logger from "./app/config/logger.js";
 import { runDayBeforeNotifications } from "./app/services/notificationService.js";
 
-const shouldAlterSchema =
-  process.env.SEQUELIZE_SYNC_ALTER === "true" ||
-  process.env.SEQUELIZE_SYNC_ALTER === "1" ||
-  (process.env.NODE_ENV === "development" && process.env.SEQUELIZE_SYNC_ALTER !== "false");
-
-const syncOptions = shouldAlterSchema ? { alter: true } : {};
-
 async function dropNumberedUniqueIndexes(table, namePattern) {
   const [tables] = await db.sequelize.query("SHOW TABLES");
   const hasTable = tables.some((row) => Object.values(row)[0] === table);
@@ -57,21 +50,77 @@ async function dropExtraUniqueIndexes() {
   await dropNumberedUniqueIndexes("areas", /^(name|areas_name)_\d+$/);
 }
 
-if (process.env.NODE_ENV !== "test") {
-  db.sequelize
-    .query("SET FOREIGN_KEY_CHECKS = 0")
-    .then(() => dropExtraUniqueIndexes())
-    .then(() => db.sequelize.sync(syncOptions))
-    .then(() => db.sequelize.query("SET FOREIGN_KEY_CHECKS = 1"))
-    .then(() => {
-      if (syncOptions.alter) {
-        logger.info("Database sync completed with alter: true.");
+async function addMissingColumns() {
+  const queryInterface = db.sequelize.getQueryInterface();
+  const [tables] = await db.sequelize.query("SHOW TABLES");
+  const tableNames = new Set(tables.map((row) => Object.values(row)[0]));
+  const models = Object.values(db).filter((value) => value?.rawAttributes);
+
+  for (const model of models) {
+    const table = model.getTableName();
+    const tableName = typeof table === "string" ? table : table.tableName;
+
+    if (!tableNames.has(tableName)) {
+      continue;
+    }
+
+    const [columns] = await db.sequelize.query(`SHOW COLUMNS FROM \`${tableName}\``);
+    const existing = new Set(columns.map((column) => column.Field));
+
+    for (const attribute of Object.values(model.rawAttributes)) {
+      const columnName = attribute.field || attribute.fieldName;
+
+      if (!attribute.type || attribute.type.key === "VIRTUAL" || !columnName || existing.has(columnName)) {
+        continue;
       }
-    })
-    .catch((err) => {
-      logger.error(`Database sync failed: ${err.message}`);
-      process.exit(1);
-    });
+
+      try {
+        await queryInterface.addColumn(tableName, columnName, {
+          type: attribute.type,
+          allowNull: true,
+        });
+        existing.add(columnName);
+        logger.info(`Added missing column ${tableName}.${columnName}.`);
+      } catch (error) {
+        logger.error(`Could not add ${tableName}.${columnName}: ${error.message}`);
+      }
+    }
+  }
+}
+
+async function repairSchema() {
+  try {
+    await db.sequelize.query("SET FOREIGN_KEY_CHECKS = 0");
+    await dropExtraUniqueIndexes();
+  } catch (error) {
+    logger.error(`Could not drop extra indexes: ${error.message}`);
+  }
+
+  const models = Object.values(db).filter((value) => value?.rawAttributes);
+
+  for (const model of models) {
+    try {
+      await model.sync();
+    } catch (error) {
+      logger.error(`Sync failed for ${model.tableName || model.name}: ${error.message}`);
+    }
+  }
+
+  try {
+    await addMissingColumns();
+  } catch (error) {
+    logger.error(`Could not add missing columns: ${error.message}`);
+  }
+
+  try {
+    await db.sequelize.query("SET FOREIGN_KEY_CHECKS = 1");
+  } catch (error) {
+    logger.error(`Could not restore foreign key checks: ${error.message}`);
+  }
+}
+
+if (process.env.NODE_ENV !== "test") {
+  repairSchema();
 }
 
 const app = express();
@@ -120,6 +169,10 @@ app.use("/vehicleapi", notificationRoutes);
 const PORT = process.env.PORT || 3200;
 
 if (process.env.NODE_ENV !== "test") {
+  process.on("unhandledRejection", (error) => {
+    logger.error(`Unhandled rejection: ${error?.message || error}`);
+  });
+
   app.listen(PORT, () => {
     logger.info(`Speckit App API running on port ${PORT}`);
   });

@@ -16,14 +16,7 @@ const ISSUE_TYPES = [
   "Tire failure",
   "Engine failure",
 ];
-const UNSAFE_ISSUE_TYPES = new Set([
-  "Maintenance Needed",
-  "Faulty brakes",
-  "Alignment issues",
-  "Steering problem",
-  "Tire failure",
-  "Engine failure",
-]);
+const UNSAFE_ISSUE_TYPES = new Set(ISSUE_TYPES);
 const STATUSES = ["Open", "In Progress", "Resolved"];
 
 const user = computed(() => Utils.getStore("user"));
@@ -175,12 +168,34 @@ function useCheckedOutTrip(trip) {
 }
 
 function vehicleLabel(issue) {
-  if (issue.vehicle_name) {
-    return issue.vehicle_name;
+  const id = issue.vehicle_id;
+  const name =
+    issue.vehicle_name ||
+    checkedOutTrips.value.find((row) => row.vehicle_id === id)?.vehicle_name ||
+    null;
+
+  if (name && id != null) {
+    return `${name} · ID ${id}`;
   }
 
-  const trip = checkedOutTrips.value.find((row) => row.vehicle_id === issue.vehicle_id);
-  return trip?.vehicle_name || `Vehicle ${issue.vehicle_id}`;
+  if (name) {
+    return name;
+  }
+
+  return id != null ? `Vehicle · ID ${id}` : "Vehicle";
+}
+
+function displayWhen(value) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value || "";
+  }
+
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const pad = (part) => String(part).padStart(2, "0");
+
+  return `${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()} · ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function canReturnForMaintenance(issue) {
@@ -365,7 +380,10 @@ onMounted(() => {
         <v-alert v-if="checkedOutTrips.length" type="info" class="mb-4" data-testid="checked-out-vehicles">
           <p class="mb-2">You have this vehicle checked out. Report a problem for this vehicle.</p>
           <div v-for="trip in checkedOutTrips" :key="trip.reservation_id" class="mb-2">
-            <p>{{ trip.vehicle_name || `Vehicle ${trip.vehicle_id}` }} · reservation {{ trip.reservation_id }}</p>
+            <p>
+              {{ trip.vehicle_name || "Vehicle" }} · ID {{ trip.vehicle_id }} · reservation
+              {{ trip.reservation_id }}
+            </p>
             <v-btn size="small" color="primary" variant="outlined" @click="useCheckedOutTrip(trip)">
               Report this vehicle
             </v-btn>
@@ -441,7 +459,7 @@ onMounted(() => {
               <td>{{ vehicleLabel(issue) }}</td>
               <td>{{ issue.issue_type }}</td>
               <td>{{ issue.description }}</td>
-              <td>{{ issue.reported_date }}</td>
+              <td>{{ displayWhen(issue.reported_date) }}</td>
               <td>{{ issue.status }}</td>
               <td>
                 <div class="d-flex align-center ga-6">
@@ -500,10 +518,22 @@ onMounted(() => {
     >
       <v-card-title>Issue details</v-card-title>
       <v-card-text>
-        <p>{{ selectedIssue.issue_type }}</p>
-        <p>{{ selectedIssue.description }}</p>
-        <p>{{ selectedIssue.reported_date }}</p>
-        <p>{{ selectedIssue.status }}</p>
+        <p class="mb-2">
+          <span class="text-caption text-medium-emphasis d-block">Vehicle</span>
+          {{ vehicleLabel(selectedIssue) }}
+        </p>
+        <p class="mb-2">
+          <span class="text-caption text-medium-emphasis d-block">Issue</span>
+          {{ selectedIssue.issue_type }}: {{ selectedIssue.description }}
+        </p>
+        <p class="mb-2">
+          <span class="text-caption text-medium-emphasis d-block">Reported</span>
+          {{ displayWhen(selectedIssue.reported_date) }}
+        </p>
+        <p class="mb-0">
+          <span class="text-caption text-medium-emphasis d-block">Status</span>
+          {{ selectedIssue.status }}
+        </p>
       </v-card-text>
     </v-card>
 
@@ -513,6 +543,7 @@ onMounted(() => {
         <v-table v-if="issues.length" data-testid="issue-list">
           <thead>
             <tr>
+              <th>Vehicle</th>
               <th>Type</th>
               <th>Description</th>
               <th>Reporting user</th>
@@ -523,10 +554,11 @@ onMounted(() => {
           </thead>
           <tbody>
             <tr v-for="issue in issues" :key="issue.issue_id">
+              <td>{{ vehicleLabel(issue) }}</td>
               <td>{{ issue.issue_type }}</td>
               <td>{{ issue.description }}</td>
               <td>{{ issue.reported_by }}</td>
-              <td>{{ issue.reported_date }}</td>
+              <td>{{ displayWhen(issue.reported_date) }}</td>
               <td>{{ issue.status }}</td>
               <td>
                 <v-btn
@@ -550,8 +582,11 @@ onMounted(() => {
     <v-card v-if="isAdmin && selectedIssue" class="mb-6 pa-4" elevation="2">
       <v-card-title>Update status</v-card-title>
       <v-card-text>
-        <p>{{ selectedIssue.issue_type }} — {{ selectedIssue.description }}</p>
-        <p>Current status: {{ selectedIssue.status }}</p>
+        <p class="mb-2">{{ vehicleLabel(selectedIssue) }}</p>
+        <p class="mb-2">
+          {{ selectedIssue.issue_type }}: {{ selectedIssue.description }}
+        </p>
+        <p class="mb-4">Current status: {{ selectedIssue.status }}</p>
         <v-select v-model="nextStatus" label="Status" :items="STATUSES" />
       </v-card-text>
       <v-card-actions>
@@ -591,6 +626,7 @@ onMounted(() => {
         <v-table v-if="historyIssues.length" data-testid="issue-history">
           <thead>
             <tr>
+              <th>Vehicle</th>
               <th>Type</th>
               <th>Description</th>
               <th>Report date</th>
@@ -599,9 +635,10 @@ onMounted(() => {
           </thead>
           <tbody>
             <tr v-for="issue in historyIssues" :key="issue.issue_id">
+              <td>{{ vehicleLabel(issue) }}</td>
               <td>{{ issue.issue_type }}</td>
               <td>{{ issue.description }}</td>
-              <td>{{ issue.reported_date }}</td>
+              <td>{{ displayWhen(issue.reported_date) }}</td>
               <td>{{ issue.status }}</td>
             </tr>
           </tbody>

@@ -9,11 +9,5 @@ export const ISSUE_TYPES = [
   "Engine failure",
 ];
 
-export const UNSAFE_ISSUE_TYPES = [
-  "Maintenance Needed",
-  "Faulty brakes",
-  "Alignment issues",
-  "Steering problem",
-  "Tire failure",
-  "Engine failure",
-];
+/** Any open issue of these types unlocks requestor Return for maintenance (Feature 12 FR-016). */
+export const UNSAFE_ISSUE_TYPES = [...ISSUE_TYPES];

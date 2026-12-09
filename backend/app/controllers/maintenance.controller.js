@@ -5,6 +5,7 @@ import {
   canManageMaintenance,
 } from "../authorization/kitRoles.js";
 import { UNSAFE_ISSUE_TYPES } from "../issues/issueTypes.js";
+import { appendMaintenanceCompletedReturnHistory } from "../services/returnHistoryNotes.js";
 
 const { Op } = db.Sequelize;
 const Vehicle = db.vehicle;
@@ -63,14 +64,50 @@ controller.returnedVehicles = async (req, res) => {
       attributes: ["vehicle_id", "issue_id"],
       where: { status: { [Op.in]: ["Open", "In Progress"] } },
     });
+    const handledIssueRequests = await MaintenanceRequest.findAll({
+      attributes: ["vehicle_id", "issue_id", "status", "description"],
+      where: {
+        status: { [Op.in]: ["Open", "In Progress", "Completed"] },
+      },
+    });
     const coveredIssueIds = new Set(
-      activeRequests.map((request) => request.issue_id).filter((issueId) => issueId != null)
+      handledIssueRequests
+        .map((request) => request.issue_id)
+        .filter((issueId) => issueId != null)
     );
     const vehiclesWithActiveRequest = new Set(
       activeRequests.map((request) => request.vehicle_id)
     );
+    const vehiclesWithCompletedPreventive = new Set(
+      handledIssueRequests
+        .filter(
+          (request) =>
+            request.status === "Completed" &&
+            /Preventive maintenance/i.test(String(request.description || ""))
+        )
+        .map((request) => request.vehicle_id)
+    );
     const seen = new Set();
     const vehicles = [];
+
+    function vehicleMaintenanceCompletedInHistory(history, vehicle) {
+      return String(history || "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .some((line) => {
+          if (!/Maintenance completed/i.test(line)) {
+            return false;
+          }
+
+          // Prefer the vehicle name so another car's "· ID 3" line cannot hide this one.
+          if (vehicle.name) {
+            return line.includes(vehicle.name);
+          }
+
+          return line.includes(`· ID ${vehicle.id}`);
+        });
+    }
 
     function addVehicle(vehicle, details) {
       if (!canMaintainVehicle(req.user, vehicle) || seen.has(vehicle.id)) {
@@ -89,9 +126,11 @@ controller.returnedVehicles = async (req, res) => {
       });
     }
 
+    // Only open work belongs in the queue — Resolved issues and issues that
+    // already have a maintenance request must not ask for another repair.
     const issues = await VehicleIssue.findAll({
       where: {
-        status: { [Op.in]: ["Open", "In Progress", "Resolved"] },
+        status: { [Op.in]: ["Open", "In Progress"] },
         issue_type: { [Op.in]: UNSAFE_ISSUE_TYPES },
       },
       include: [{ model: Vehicle, required: true }],
@@ -112,15 +151,50 @@ controller.returnedVehicles = async (req, res) => {
     }
 
     for (const reservation of reservations) {
-      if (vehiclesWithActiveRequest.has(reservation.vehicle.id)) {
+      const vehicle = reservation.vehicle;
+      const isPreventiveReturn = reservation.status === "Returned";
+
+      // Issue returns drop off once work is started. Preventive returns stay
+      // visible for admin/maintenance until that vehicle's check is Completed.
+      if (!isPreventiveReturn && vehiclesWithActiveRequest.has(vehicle.id)) {
         continue;
       }
 
-      addVehicle(reservation.vehicle, {
+      const openIssue = issues.find(
+        (issue) =>
+          issue.vehicle_id === vehicle.id && !coveredIssueIds.has(issue.issue_id)
+      );
+
+      // Preventive / issue work already finished for *this* vehicle on this trip.
+      if (
+        !openIssue &&
+        (vehicleMaintenanceCompletedInHistory(reservation.return_history, vehicle) ||
+          (isPreventiveReturn && vehiclesWithCompletedPreventive.has(vehicle.id)))
+      ) {
+        continue;
+      }
+
+      if (isPreventiveReturn && !openIssue) {
+        addVehicle(vehicle, {
+          reservation_id: reservation.id,
+          reservation_status: reservation.status,
+          return_datetime: reservation.return_datetime,
+          return_history: vehiclesWithActiveRequest.has(vehicle.id)
+            ? `Preventive maintenance in progress · ${vehicle.name} · ID ${vehicle.id}`
+            : `Preventive maintenance check · ${vehicle.name} · ID ${vehicle.id}`,
+          issue_id: null,
+        });
+        continue;
+      }
+
+      addVehicle(vehicle, {
         reservation_id: reservation.id,
         reservation_status: reservation.status,
         return_datetime: reservation.return_datetime,
-        return_history: reservation.return_history,
+        return_history: openIssue
+          ? `${openIssue.issue_type}: ${openIssue.description}`
+          : reservation.return_history,
+        issue_id: openIssue?.issue_id ?? null,
       });
     }
 
@@ -212,6 +286,50 @@ controller.create = async (req, res) => {
           message: "The selected issue does not belong to the selected vehicle.",
         });
       }
+    } else {
+      const openIssues = await VehicleIssue.findAll({
+        where: {
+          vehicle_id: vehicleId,
+          status: { [Op.in]: ["Open", "In Progress"] },
+          issue_type: { [Op.in]: UNSAFE_ISSUE_TYPES },
+        },
+        order: [["issue_id", "DESC"]],
+      });
+
+      if (openIssues.length === 1) {
+        issueId = openIssues[0].issue_id;
+      }
+    }
+
+    if (issueId != null) {
+      const existingForIssue = await MaintenanceRequest.findOne({
+        where: { issue_id: issueId },
+      });
+
+      if (existingForIssue) {
+        return res.status(409).send({
+          message: "A maintenance request already exists for this issue.",
+        });
+      }
+    } else if (/Preventive maintenance/i.test(description)) {
+      const existingOpen = await MaintenanceRequest.findOne({
+        where: {
+          vehicle_id: vehicleId,
+          issue_id: null,
+          status: { [Op.in]: ["Open", "In Progress"] },
+          description: { [Op.like]: "%Preventive maintenance%" },
+        },
+        include: [{ model: Vehicle, required: false }],
+        order: [["maintenance_request_id", "DESC"]],
+      });
+
+      if (existingOpen) {
+        return res.status(200).send({
+          message:
+            "An open maintenance request already exists for this vehicle. Continue that request.",
+          maintenance_request: toJson(existingOpen),
+        });
+      }
     }
 
     const created = await MaintenanceRequest.create({
@@ -267,6 +385,38 @@ controller.updateStatus = async (req, res) => {
     }
 
     await request.update({ status });
+
+    if (status === "Completed") {
+      // One history line tied to the maintenance request — not a second "Solved" line.
+      await appendMaintenanceCompletedReturnHistory(request);
+
+      if (request.issue_id) {
+        const linkedIssue = await VehicleIssue.findByPk(request.issue_id, {
+          include: [{ model: Vehicle, required: false }],
+        });
+
+        if (linkedIssue && linkedIssue.status !== "Resolved") {
+          await linkedIssue.update({ status: "Resolved" });
+        }
+      } else {
+        const openIssues = await VehicleIssue.findAll({
+          where: {
+            vehicle_id: request.vehicle_id,
+            status: { [Op.in]: ["Open", "In Progress"] },
+            issue_type: { [Op.in]: UNSAFE_ISSUE_TYPES },
+          },
+        });
+        const descriptionText = String(request.description || "");
+
+        for (const issue of openIssues) {
+          const marker = `${issue.issue_type}: ${issue.description}`;
+
+          if (descriptionText.includes(marker) || descriptionText.includes(issue.description)) {
+            await issue.update({ status: "Resolved" });
+          }
+        }
+      }
+    }
 
     return res.status(200).send({
       message: "Maintenance request status updated successfully.",

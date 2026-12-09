@@ -231,6 +231,44 @@ describe("Feature 13 — Vehicle Issue Reporting", () => {
       expect(res.body.issue.status).toBe("Resolved");
     });
 
+    it("Administrator resolves an issue that brought a vehicle back", async () => {
+      const { systemToken, requestor, inAreaVehicle } = await adminWorld();
+      const vehicleId = inAreaVehicle.vehicle_id ?? inAreaVehicle.id;
+      const reservation = await createReservation({
+        requestorUserId: requestor.user_id ?? requestor.id,
+        vehicleId,
+        status: "awaiting_vehicle",
+        return_history:
+          "Dec 3, 2026 · 18:51 — Van 4 — Dirty Vehicle: Seats need cleaning.",
+      });
+      const issue = await createIssue({
+        vehicle_id: vehicleId,
+        reservation_id: reservation.id,
+        reported_by: requestor.user_id ?? requestor.id,
+        issue_type: "Dirty Vehicle",
+        description: "Seats need cleaning.",
+        status: "Open",
+      });
+
+      const res = await patchIssueStatus(
+        app,
+        systemToken,
+        issue.issue_id ?? issue.id,
+        "Resolved"
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.body.issue.status).toBe("Resolved");
+
+      await reservation.reload();
+      expect(reservation.return_history).toContain(
+        "Dec 3, 2026 · 18:51 — Van 4 — Dirty Vehicle: Seats need cleaning."
+      );
+      expect(reservation.return_history).toContain(
+        "Solved: Dirty Vehicle: Seats need cleaning."
+      );
+    });
+
     it("Requestor attempts to update an issue status", async () => {
       const { requestorToken, inAreaIssue } = await adminWorld();
       const issueId = inAreaIssue.issue_id ?? inAreaIssue.id;

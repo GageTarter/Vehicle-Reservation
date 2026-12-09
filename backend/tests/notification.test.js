@@ -36,11 +36,21 @@ async function world() {
     fName: "Riley",
     lName: "Requestor",
   });
-  const areaAdmin = await createUser({ role: "area_admin", area_id: area1.area_id });
+  const areaAdmin = await createUser({ role: "area_admin", area_id: area1.id });
   const systemAdmin = await createUser({ role: "system_admin", area_id: null });
-  const vehicle = await createVehicle({ area_id: area1.area_id, name: "Van 4" });
-  const otherVehicle = await createVehicle({ area_id: area2.area_id, name: "Truck 9" });
-  await createInstructions({ area_id: area1.area_id });
+  const vehicle = await createVehicle({
+    area_id: area1.id,
+    area: area1.name,
+    name: "Van 4",
+    userId: areaAdmin.id,
+  });
+  const otherVehicle = await createVehicle({
+    area_id: area2.id,
+    area: area2.name,
+    name: "Truck 9",
+    userId: areaAdmin.id,
+  });
+  await createInstructions({ area_id: area1.id });
   const reservation = await createReservation({
     user_id: requestor.id,
     vehicle_id: vehicle.id,
@@ -80,7 +90,7 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
     it("Send an email when reservation status changes", async () => {
       const { reservation, areaToken, requestor } = await world();
 
-      const res = await patchStatus(app, areaToken, reservation.reservation_id, "Assigned");
+      const res = await patchStatus(app, areaToken, reservation.id, "Assigned");
 
       expect(res.status).toBe(200);
       expect(res.body.status_changed).toBe(true);
@@ -88,20 +98,20 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
       expect(sentMail[0].to).toBe(requestor.email);
       expect(sentMail[0].text).toContain("Assigned");
 
-      const history = await getNotifications(app, areaToken, reservation.reservation_id);
+      const history = await getNotifications(app, areaToken, reservation.id);
       expect(history.body.some((row) => row.notification_type === STATUS_CHANGE)).toBe(true);
     });
 
     it("Do not send an email when the status does not change", async () => {
       const { reservation, areaToken } = await world();
 
-      const res = await patchStatus(app, areaToken, reservation.reservation_id, "Approved");
+      const res = await patchStatus(app, areaToken, reservation.id, "Approved");
 
       expect(res.status).toBe(200);
       expect(res.body.status_changed).toBe(false);
       expect(sentMail).toHaveLength(0);
 
-      const history = await getNotifications(app, areaToken, reservation.reservation_id);
+      const history = await getNotifications(app, areaToken, reservation.id);
       expect(history.body).toEqual([]);
     });
   });
@@ -118,7 +128,7 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
       expect(sentMail[0].text).toContain("Pick up the vehicle from the Athletics parking area.");
       expect(sentMail[0].text).toContain("Contact the Athletics office for assistance.");
 
-      const history = await getNotifications(app, systemToken, reservation.reservation_id);
+      const history = await getNotifications(app, systemToken, reservation.id);
       expect(history.body.some((row) => row.notification_type === PICKUP_INSTRUCTIONS)).toBe(
         true
       );
@@ -134,7 +144,7 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
       expect(res.status).toBe(200);
       expect(sentMail).toHaveLength(0);
 
-      const history = await getNotifications(app, systemToken, reservation.reservation_id);
+      const history = await getNotifications(app, systemToken, reservation.id);
       expect(history.body).toEqual([]);
     });
 
@@ -147,7 +157,7 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
       await runDayBefore(app, systemToken, DAY_BEFORE);
       expect(sentMail).toHaveLength(1);
 
-      const history = await getNotifications(app, systemToken, reservation.reservation_id);
+      const history = await getNotifications(app, systemToken, reservation.id);
       const pickup = history.body.filter((row) => row.notification_type === PICKUP_INSTRUCTIONS);
       expect(pickup).toHaveLength(1);
     });
@@ -157,7 +167,7 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
     it("Area admin updates instructions", async () => {
       const { area1, areaToken } = await world();
 
-      const res = await putInstructions(app, areaToken, area1.area_id, {
+      const res = await putInstructions(app, areaToken, area1.id, {
         pickup_instructions: "Pick up the vehicle from the Athletics office.",
         return_instructions: "Return the vehicle to the designated parking area.",
         contact_information: "Contact the Athletics office at the listed department email.",
@@ -166,7 +176,7 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
       expect(res.status).toBe(200);
       expect(res.body.message).toBe("Area instructions updated successfully.");
 
-      const saved = await getInstructions(app, areaToken, area1.area_id);
+      const saved = await getInstructions(app, areaToken, area1.id);
       expect(saved.body.pickup_instructions).toBe(
         "Pick up the vehicle from the Athletics office."
       );
@@ -175,7 +185,7 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
     it("Area admin cannot update another area's instructions", async () => {
       const { area2, areaToken } = await world();
 
-      const res = await putInstructions(app, areaToken, area2.area_id, {
+      const res = await putInstructions(app, areaToken, area2.id, {
         pickup_instructions: "Should not save.",
         return_instructions: "Should not save.",
       });
@@ -186,27 +196,45 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
     it("System admin manages area instructions", async () => {
       const { area2, systemToken } = await world();
 
-      const res = await putInstructions(app, systemToken, area2.area_id, {
+      const res = await putInstructions(app, systemToken, area2.id, {
         pickup_instructions: "Pick up at Facilities.",
         return_instructions: "Return to Facilities lot.",
         contact_information: "Call Facilities.",
       });
 
       expect(res.status).toBe(200);
-      const saved = await getInstructions(app, systemToken, area2.area_id);
+      const saved = await getInstructions(app, systemToken, area2.id);
       expect(saved.body.pickup_instructions).toBe("Pick up at Facilities.");
+      expect(saved.body.area_name).toBeTruthy();
+    });
+
+    it("Maintenance with an area can manage that area's instructions", async () => {
+      const { area1 } = await world();
+      const maintenance = await createUser({ role: "maintenance", area_id: area1.id });
+      const token = await sessionTokenFor(maintenance);
+
+      const res = await putInstructions(app, token, area1.id, {
+        pickup_instructions: "Pick up at the shop.",
+        return_instructions: "Return to the shop lot.",
+        contact_information: "Call the shop.",
+      });
+
+      expect(res.status).toBe(200);
+      const saved = await getInstructions(app, token, area1.id);
+      expect(saved.body.pickup_instructions).toBe("Pick up at the shop.");
+      expect(saved.body.area_name).toBeTruthy();
     });
   });
 
   describe("Notification History", () => {
     it("View notification history", async () => {
       const { reservation, areaToken } = await world();
-      await patchStatus(app, areaToken, reservation.reservation_id, "Assigned");
+      await patchStatus(app, areaToken, reservation.id, "Assigned");
 
-      const res = await getNotifications(app, areaToken, reservation.reservation_id);
+      const res = await getNotifications(app, areaToken, reservation.id);
 
       expect(res.status).toBe(200);
-      expect(res.body[0].reservation_id).toBe(reservation.reservation_id);
+      expect(res.body[0].reservation_id).toBe(reservation.id);
       expect(res.body[0].recipient_email).toBe("requestor@oc.edu");
       expect(res.body[0].notification_type).toBe(STATUS_CHANGE);
       expect(res.body[0].sent_date).toBeTruthy();
@@ -214,10 +242,10 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
 
     it("Prevent unauthorized notification history access", async () => {
       const { reservation, area2 } = await world();
-      const outsider = await createUser({ role: "area_admin", area_id: area2.area_id });
+      const outsider = await createUser({ role: "area_admin", area_id: area2.id });
       const token = await sessionTokenFor(outsider);
 
-      const res = await getNotifications(app, token, reservation.reservation_id);
+      const res = await getNotifications(app, token, reservation.id);
 
       expect(res.status).toBe(403);
     });
@@ -227,9 +255,9 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
     it("includes required reservation details in the status email", async () => {
       const { reservation, areaToken, vehicle } = await world();
 
-      await patchStatus(app, areaToken, reservation.reservation_id, "Assigned");
+      await patchStatus(app, areaToken, reservation.id, "Assigned");
 
-      expect(sentMail[0].text).toContain(`Reservation ID: ${reservation.reservation_id}`);
+      expect(sentMail[0].text).toContain(`Reservation ID: ${reservation.id}`);
       expect(sentMail[0].text).toContain("Riley Requestor");
       expect(sentMail[0].text).toContain(vehicle.name);
       expect(sentMail[0].text).toContain("Athletics event");
@@ -239,10 +267,10 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
       const { reservation, areaToken } = await world();
       useFailingMailer();
 
-      const res = await patchStatus(app, areaToken, reservation.reservation_id, "Assigned");
+      const res = await patchStatus(app, areaToken, reservation.id, "Assigned");
 
       expect(res.status).toBe(200);
-      const history = await getNotifications(app, areaToken, reservation.reservation_id);
+      const history = await getNotifications(app, areaToken, reservation.id);
       expect(history.body).toEqual([]);
     });
 
@@ -251,23 +279,23 @@ describe("Feature 16 — Email Notifications and Pickup Instructions", () => {
       requestor.email = "";
       await requestor.save();
 
-      await patchStatus(app, areaToken, reservation.reservation_id, "Assigned");
+      await patchStatus(app, areaToken, reservation.id, "Assigned");
 
       expect(sentMail).toHaveLength(0);
-      const history = await getNotifications(app, areaToken, reservation.reservation_id);
+      const history = await getNotifications(app, areaToken, reservation.id);
       expect(history.body).toEqual([]);
     });
 
     it("handles missing area instructions", async () => {
       const { area1, systemToken, reservation } = await world();
-      await db.areaInstruction.destroy({ where: { area_id: area1.area_id } });
+      await db.areaInstruction.destroy({ where: { area_id: area1.id } });
 
       const res = await runDayBefore(app, systemToken, DAY_BEFORE);
 
       expect(res.status).toBe(200);
       expect(sentMail).toHaveLength(1);
 
-      const history = await getNotifications(app, systemToken, reservation.reservation_id);
+      const history = await getNotifications(app, systemToken, reservation.id);
       expect(history.body.some((row) => row.notification_type === PICKUP_INSTRUCTIONS)).toBe(
         true
       );

@@ -86,7 +86,7 @@
 -- **FR-004:** A reported issue can be associated with a reservation when applicable.
 -- **FR-005:** The system must record the user who reported the issue.
 -- **FR-006:** The system must record the issue type, description, and report date.
--- **FR-007:** The system must support these issue types: Low Gas, Dirty Vehicle, Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, and Engine failure. Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, and Engine failure are unsafe. An open unsafe issue lets the owning requestor return a checked-out vehicle under Feature 12. Low Gas and Dirty Vehicle do not.
+-- **FR-007:** The system must support these issue types: Low Gas, Dirty Vehicle, Maintenance Needed, Faulty brakes, Alignment issues, Steering problem, Tire failure, and Engine failure. Any open issue of these types is treated as unsafe for Feature 12: the owning requestor can return a checked-out vehicle for maintenance when that issue matches the trip.
 -- **FR-008:** A requestor must be able to provide a description of the reported issue.
 -- **FR-015:** The system must validate required information before saving an issue.
 -- **FR-016:** The system must display a confirmation when an issue is reported successfully.
@@ -105,6 +105,7 @@
 -- **FR-009:** An area administrator can view issues associated with vehicles assigned to their area.
 -- **FR-010:** A system administrator can view issues across all areas.
 -- **FR-011:** An authorized area administrator or system administrator can update an issue's status.
+-- **FR-011a:** When an issue is marked `Resolved`, the system appends a solved note to the related reservation's return history (Feature 12 FR-018) when that trip has a maintenance-return history for the issue.
 -- **FR-012:** The system must support Open, In Progress, and Resolved issue statuses.
 -- **FR-013:** The system must display issue information and status to authorized users.
 -- **FR-014:** The system must prevent unauthorized users from viewing or updating restricted issue records.
@@ -515,6 +516,14 @@ Relevant issue status values for this feature:
 - **Then** the system saves the new status
 - **And** displays the updated issue information
 
+#### Scenario: Administrator resolves an issue that brought a vehicle back
+
+- **Given** I am signed in as an authorized administrator
+- **And** a reservation has return history from a maintenance return for an open issue
+- **When** I change that issue status to `Resolved`
+- **Then** the system saves the new status
+- **And** appends a return-history line that the issue was solved
+
 #### Scenario: Requestor attempts to update an issue status
 
 - **Given** I am signed in as a requestor
@@ -574,6 +583,7 @@ Each scenario above must map to at least one automated test.
 | US-13.6 | Area administrator updates an issue status | `frontend/tests/VehicleIssueReporting.test.js` | `it("Area administrator updates an issue status")` |
 | US-13.6 | Administrator resolves an issue | `backend/tests/issues.test.js` | `it("Administrator resolves an issue")` |
 | US-13.6 | Administrator resolves an issue | `frontend/tests/VehicleIssueReporting.test.js` | `it("Administrator resolves an issue")` |
+| US-13.6 | Administrator resolves an issue that brought a vehicle back | `backend/tests/issues.test.js` | `it("Administrator resolves an issue that brought a vehicle back")` |
 | US-13.6 | Requestor attempts to update an issue status | `backend/tests/issues.test.js` | `it("Requestor attempts to update an issue status")` |
 | US-13.6 | Requestor attempts to update an issue status | `frontend/tests/VehicleIssueReporting.test.js` | `it("Requestor attempts to update an issue status")` |
 | US-13.7 | Administrator views vehicle issue history | `backend/tests/issues.test.js` | `it("Administrator views vehicle issue history")` |
