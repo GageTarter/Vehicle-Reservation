@@ -1,9 +1,11 @@
+// TODO: split by concern
 import { Op, col, fn, where } from "sequelize";
 import db from "../models/index.js";
 import { UNSAFE_ISSUE_TYPES } from "../issues/issueTypes.js";
 import logger from "../config/logger.js";
 import { getAccessibleReservationOrNull } from "../authorization/reservationAccess.js";
 import { notifyStatusChange } from "../services/reservationMail.js";
+import { CANCELLED, cancelRefusal, editRefusal, vehicleToRelease } from "../services/reservationChanges.js";
 
 const Reservation = db.reservation;
 const Driver = db.driver;
@@ -263,12 +265,14 @@ exports.update = async (req, res) => {
 
   const row = await getAccessibleReservationOrNull(req, id);
 
-  if (!row || row.requestorUserId !== req.user.id) {
+  if (!row) {
     return res.status(404).send({ message: `Reservation with id=${id} not found.` });
   }
 
-  if (row.status !== "requested") {
-    return res.status(400).send({ message: "Only requested reservations can be updated." });
+  const refusal = editRefusal(req.user, row);
+
+  if (refusal) {
+    return res.status(refusal.status).send({ message: refusal.message });
   }
 
   const trip = await readTrip(req.body);
@@ -278,11 +282,48 @@ exports.update = async (req, res) => {
   }
 
   try {
-    await row.update(trip.value);
-    return res.status(200).send(await present(row));
+    const previousStatus = row.status;
+    // New times that clash with another booking of the vehicle put the trip back in the queue.
+    const released = await vehicleToRelease(row, trip.value);
+    const changes = released ? { ...trip.value, vehicleId: null, status: "requested" } : trip.value;
+
+    await row.update(changes);
+    if (row.status !== previousStatus) {
+      await notifyStatusChange(row);
+    }
+    return res.status(200).send({ ...(await present(row)), vehicleReleased: released?.name ?? null });
   } catch (err) {
     logger.error(err.message);
     return res.status(500).send({ message: "Unable to save the reservation." });
+  }
+};
+
+exports.cancel = async (req, res) => {
+  const id = reservationId(req, res);
+
+  if (id == null) {
+    return undefined;
+  }
+
+  const row = await getAccessibleReservationOrNull(req, id);
+
+  if (!row) {
+    return res.status(404).send({ message: `Reservation with id=${id} not found.` });
+  }
+
+  const refusal = cancelRefusal(req.user, row);
+
+  if (refusal) {
+    return res.status(refusal.status).send({ message: refusal.message });
+  }
+
+  try {
+    await row.update({ status: CANCELLED });
+    await notifyStatusChange(row);
+    return res.status(200).send(await present(row));
+  } catch (err) {
+    logger.error(err.message);
+    return res.status(500).send({ message: "Unable to cancel the reservation." });
   }
 };
 
@@ -406,6 +447,7 @@ exports.calendar = async (req, res) => {
       where: {
         startAt: { [Op.lt]: weekEnd },
         endAt: { [Op.gt]: weekStart },
+        status: { [Op.ne]: CANCELLED },
       },
       order: [
         ["startAt", "ASC"],

@@ -50,8 +50,9 @@ They do **not** authorize new scope — implement only from `features/feature-*.
 | The named driver must exist and have `status` `approved`. | `400` `{ "message": "Driver must be on the approved drivers list." }` | Feature 8 |
 | The destination must exist. `endAt` must be after `startAt`. `passengerCount` must be an integer ≥ 1. | `400` with the matching message from Feature 8 | Feature 8 |
 | A requestor reads and lists only their reservations. Another user's id is `404`, not `403`. An admin lists every reservation. | `GET /vehicles/reservations` | Feature 8 |
-| A requestor can update a reservation only while `status` is `requested` and they own it. | `PUT /vehicles/reservations/:id` | Feature 8 |
-| **My Requests** lists the caller's reservations, and requestors add or edit them in a dialog. Admins see the list without those actions. | route `requests` | Feature 8 |
+| A requestor can update a reservation only while `status` is `requested` and they own it. An admin can update any reservation until checkout; if new times clash with another booking of its vehicle, the vehicle is released and the trip returns to `requested`. | `PUT /vehicles/reservations/:id` | Feature 8 |
+| The owner or an admin can cancel a trip until checkout. It becomes `Cancelled`, stays on My Requests as history, frees its vehicle, gets no pickup notice and leaves the calendar. | `POST /vehicles/reservations/:id/cancel` | Feature 8 |
+| **My Requests** lists the caller's reservations, and requestors add or edit them in a dialog. Admins see the list and can edit or cancel any trip until checkout. | route `requests` | Feature 8 |
 | Only an admin may assign a vehicle or mark a request awaiting a vehicle. | `PUT /vehicles/reservations/:id/assignment` + `requireAdmin` | Feature 9 |
 | Assigning a free vehicle sets `status` `reserved` and that `vehicleId`. Marking awaiting sets `awaiting_vehicle` and clears `vehicleId`. | Assignment body | Feature 9 |
 | A vehicle already `reserved` for an overlapping window cannot be assigned again. Adjacent trips that touch at an endpoint are allowed. | `409` `{ "message": "Vehicle is not available for this time." }` | Feature 9 |

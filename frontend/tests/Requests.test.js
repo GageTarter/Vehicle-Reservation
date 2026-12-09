@@ -140,6 +140,23 @@ describe("Feature 8 — Vehicle Reservation Requests", () => {
     });
   });
 
+  describe("US-8.2 — Passenger count wording", () => {
+    it.each([
+      [1, "1 person"],
+      [3, "3 people"],
+    ])("shows %i passenger(s) as %s", async (passengerCount, label) => {
+      document.body.innerHTML = "";
+      reservationServices.list.mockResolvedValue({ data: [reservation({ passengerCount })] });
+      const wrapper = await mountRequests();
+      document.querySelector(".v-expansion-panel-title")?.click();
+      await flushPromises();
+
+      expect(document.body.textContent).toContain(label);
+      expect(document.body.textContent).not.toContain("1 people");
+      wrapper.unmount();
+    });
+  });
+
   describe("US-8.3 — Edit a pending request", () => {
     it("Requestor updates a requested reservation", async () => {
       reservationServices.list.mockResolvedValue({ data: [reservation()] });

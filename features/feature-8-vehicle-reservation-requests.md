@@ -50,6 +50,24 @@
 
 ---
 
+### US-8.5: Cancel a reservation
+**As a** requestor or admin
+**I want to** cancel a trip that is no longer needed
+**So that** its vehicle is freed and no pickup notice goes out
+
+**Priority:** P1
+**Independent test:** Cancel a reserved trip; status becomes `Cancelled` and the vehicle can be assigned to another trip at the same time
+**Acceptance scenarios:** see ### US-8.5 under Acceptance Criteria
+
+### US-8.6: Admins edit trips until checkout
+**As an** admin
+**I want to** correct any trip before it is checked out
+**So that** requestors don't have to cancel and re-submit
+
+**Priority:** P1
+**Independent test:** Admin changes a reserved trip; it keeps its vehicle unless the new times clash, in which case the vehicle is released and the trip returns to `requested`
+**Acceptance scenarios:** see ### US-8.6 under Acceptance Criteria
+
 ## Requirements
 
 ### Functional Requirements
@@ -65,7 +83,9 @@
 - **FR-009**: `partyName`, `noteType`, and `noteText` MUST be trimmed; empty optional strings stored as `null`. `partyName` max 100 characters; `noteType` max 50; `noteText` max 2000.
 - **FR-010**: Requestors (`role` `user`) MAY `GET` / `PUT` only their own rows. Cross-user access → `404` with `{ "message": "Reservation with id=<id> not found." }` (never `403`).
 - **FR-011**: Admins (`role` `admin`) MAY `GET` any reservation. Admins MUST NOT create a request owned by another user through this feature (create still uses `req.user.id`).
-- **FR-012**: Requestors MAY update a row only while `status` is `requested`. Any other status → `400` with `{ "message": "Only requested reservations can be updated." }`.
+- **FR-012**: Requestors MAY update a row only while `status` is `requested`. Any other status → `400` with `{ "message": "Only requested reservations can be updated." }`. Admins MAY update any row whose `status` is `requested`, `awaiting_vehicle`, `reserved` or `Assigned`; otherwise `400` with `{ "message": "Trips cannot be edited after checkout or cancellation." }`.
+- **FR-012a**: When an update moves a trip that holds a vehicle (`reserved` / `Assigned`) onto times that overlap another `reserved` / `Assigned` trip for the same vehicle, the vehicle MUST be released (`vehicleId` `null`) and `status` set to `requested`; the response includes `vehicleReleased` (vehicle name, else `null`). Any status change sends the Feature 10 status email.
+- **FR-012b**: `POST /vehicles/reservations/:id/cancel` sets `status` to `Cancelled` and sends the status email. Allowed for the owner or an admin while `status` is `requested`, `awaiting_vehicle`, `reserved` or `Assigned`; otherwise `400` with `{ "message": "Only trips that have not been checked out can be cancelled." }`. Other users' trips → `404`. The row is kept as history; `vehicleId` is kept but no longer blocks assignment, pickup notices or the calendar.
 - **FR-013**: List order MUST be `startAt` ASC, then `id` ASC.
 - **FR-014**: This feature MUST deliver My Requests UI for requestors and MUST NOT assign vehicles or send email.
 - **FR-015**: `GET /vehicles/drivers` MUST return only drivers with `status` `approved`. `GET /vehicles/destinations` MUST return every destination. Both require `authenticate`. The request form uses these lists.
@@ -105,7 +125,8 @@
 | **Create scope** | `requestorUserId` always `req.user.id`. |
 | **Read scope (user)** | `GET /vehicles/reservations` returns only `requestorUserId = req.user.id`. |
 | **Read scope (admin)** | Same endpoint returns all rows. |
-| **Write scope (user)** | `PUT` succeeds only when `id` matches and `requestorUserId = req.user.id` and `status = requested`. |
+| **Write scope (user)** | `PUT` succeeds only when `id` matches and `requestorUserId = req.user.id` and `status = requested`. Cancel succeeds on their own trips until checkout. |
+| **Write scope (admin)** | `PUT` and cancel succeed on any trip until checkout. |
 | **Cross-user access** | Other user’s id → `404`, not `403`. |
 | **UI scope** | My Requests renders only the array returned for the signed-in user. |
 | **Implementation** | Shared helper `getAccessibleReservationOrNull(req, id)` in `backend/app/authorization/`. |
@@ -131,7 +152,8 @@ Mount prefix is `/vehicles` (Features 1–2). Flat JSON. No `{ success, data }` 
 | `GET` | `/vehicles/reservations` | Yes | List reservations (own rows, or all if admin) |
 | `POST` | `/vehicles/reservations` | Yes | Create a request (`201`) |
 | `GET` | `/vehicles/reservations/:id` | Yes | Fetch one accessible reservation |
-| `PUT` | `/vehicles/reservations/:id` | Yes | Update a `requested` row owned by the caller |
+| `PUT` | `/vehicles/reservations/:id` | Yes | Update a `requested` row owned by the caller, or (admin) any trip until checkout |
+| `POST` | `/vehicles/reservations/:id/cancel` | Yes | Cancel a trip (owner or admin) until checkout |
 | `GET` | `/vehicles/drivers` | Yes | Approved drivers for the request form |
 | `GET` | `/vehicles/destinations` | Yes | Destinations for the request form |
 
@@ -193,7 +215,9 @@ Protected. Requestor home for this feature.
 *   Primary action: **+ New Request** (`class="oc-cta"`) opens a `<v-dialog>`
 *   Dialog fields: Party or team name (optional), Driver (select of approved drivers), Destination (select), Start, End, Number of people, Note type, Note text. Actions: **Submit** (`oc-cta`) / **Cancel**
 *   Table/list rows: party or requestor name, destination, start, end, status chip **Requested** (and later statuses as read-only text)
-*   Row action **Edit request** (`aria-label`) — only when status is Requested; opens the same dialog pre-filled; **Save** / **Cancel**
+*   Row action **Edit request** (`aria-label`) — requestors: only when status is Requested; admins: until checkout. Opens the same dialog pre-filled; **Save** / **Cancel**. If the save released the vehicle, an info alert says **"<vehicle> is already booked at the new time, so it was released. The trip is back to Requested."**
+*   Row action **Cancel** (`aria-label` **Cancel reservation**) — until checkout. Opens a confirmation (**Cancel reservation <id>?**, **"<vehicle> will be free for other trips."** when one is assigned) with **Keep trip** / **Cancel trip**; afterwards the chip reads **Cancelled** and an info alert says **"Reservation <id> was cancelled."**
+*   People are shown as **"1 person"** / **"<n> people"**
 *   **Empty state:** **"No requests yet. Create your first request."**
 *   **Loading:** skeleton or progress while fetching
 *   **Error:** `<v-alert type="error">` for API failures
@@ -348,6 +372,39 @@ Allowed `status` values this feature writes: `requested` only. Later features ma
 *   **When** I request `GET /vehicles/reservations`
 *   **Then** the response includes both reservations
 
+### US-8.5 — Cancel a reservation
+
+#### Scenario: Requestor cancels their own requested trip
+*   **Given** I own a `requested` reservation
+*   **When** I send `POST /vehicles/reservations/:id/cancel`
+*   **Then** the API returns `200` with `status` `Cancelled`
+
+#### Scenario: Cancelling a reserved trip frees its vehicle for the same time
+*   **Given** my `reserved` trip holds a vehicle
+*   **When** I cancel it
+*   **Then** an admin can assign that vehicle to another trip at the same time
+
+#### Scenario: Requestor cannot cancel someone else's trip
+*   **Then** the API returns `404` and the trip is unchanged
+
+#### Scenario: Admin cancels any requestor's trip
+*   **Then** the API returns `200` with `status` `Cancelled`
+
+#### Scenario: Checked-out, returned or cancelled trips cannot be cancelled
+*   **Then** the API returns `400` with **Only trips that have not been checked out can be cancelled.**
+
+#### Scenario: A cancelled trip gets no pickup notice and leaves the calendar
+
+---
+
+### US-8.6 — Admins edit trips until checkout
+
+#### Scenario: Admin edits a reserved trip and it keeps its vehicle when the vehicle is still free
+#### Scenario: New dates that clash with another booking release the vehicle and return the trip to Requested
+#### Scenario: Admin edits another requestor's requested trip
+#### Scenario: Admin cannot edit a checked-out trip
+#### Scenario: Requestor still cannot edit their reserved trip
+
 ---
 
 ## Test Coverage Map
@@ -368,6 +425,11 @@ Allowed `status` values this feature writes: `requested` only. Later features ma
 | US-8.3 | Requestor cannot update another user's reservation | `backend/tests/reservations.test.js` | `Requestor cannot update another user's reservation` |
 | US-8.3 | Requestor cannot update after status leaves requested | `backend/tests/reservations.test.js` | `Requestor cannot update after status leaves requested` |
 | US-8.4 | Admin lists all reservations | `backend/tests/reservations.test.js` | `Admin lists all reservations` |
+| US-8.5 | Cancel a reservation (API) | `backend/tests/reservation-changes.test.js` | `US-8.5 — Cancel a reservation` |
+| US-8.5 | Cancel button, confirmation, Cancelled chip | `frontend/tests/RequestChanges.test.js` | `US-8.5 — Cancel a reservation` |
+| US-8.6 | Admin edits until checkout, vehicle release (API) | `backend/tests/reservation-changes.test.js` | `US-8.6 — Admins edit trips until checkout` |
+| US-8.6 | Edit button rules and release message | `frontend/tests/RequestChanges.test.js` | `US-8.6 — Admins edit trips until checkout` |
+| US-8.2 | Passenger count wording | `frontend/tests/Requests.test.js` | `US-8.2 — Passenger count wording` |
 
 ---
 

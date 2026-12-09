@@ -19,7 +19,8 @@ Auth routes are mounted at `/vehicles`. The starter health check stays at `/api/
 | `GET` | `/vehicles/reservations` | Yes | List own reservations, or every reservation when `role` is `admin`. Optional `?status=` filter | Feature 8, Feature 9 |
 | `POST` | `/vehicles/reservations` | Yes | Create a request with `status` `requested` and `vehicleId` null | Feature 8 |
 | `GET` | `/vehicles/reservations/:id` | Yes | Fetch one reservation the caller may read | Feature 8 |
-| `PUT` | `/vehicles/reservations/:id` | Yes | Update a `requested` reservation owned by the caller | Feature 8 |
+| `PUT` | `/vehicles/reservations/:id` | Yes | Update a `requested` reservation owned by the caller, or (admin) any trip until checkout | Feature 8 |
+| `POST` | `/vehicles/reservations/:id/cancel` | Yes | Cancel a trip (owner or admin) until checkout; status becomes `Cancelled` | Feature 8 |
 | `PUT` | `/vehicles/reservations/:id/assignment` | Yes + admin | Assign a vehicle (`reserved`) or mark awaiting (`vehicleId` null) | Feature 9 |
 | `GET` | `/vehicles/reservations/pre-trip-notices` | Yes + admin | List trips due a pickup notice, with recipient, vehicle and destination | Feature 10 |
 | `POST` | `/vehicles/reservations/pre-trip-notices` | Yes + admin | Send pickup notices to selected due trips | Feature 10 |
@@ -287,6 +288,19 @@ Create and update use the same rules. Every field is required.
 | `401` | Missing, expired, or unknown token |
 | `403` | Signed-in role is not `admin`. Body: `{ "message": "Admin privileges are required." }` |
 | `404` | `{ "message": "driver not found." }` |
+### `POST /vehicles/reservations/:id/cancel`
+
+Header: `Authorization: Bearer <token>`. Owner or admin. No body.
+
+| Status | When |
+|--------|------|
+| `200` | Reservation with `status` `Cancelled`; status email sent |
+| `400` | `{ "message": "Only trips that have not been checked out can be cancelled." }` — status is `Checked Out`, `Returned` or `Cancelled` |
+| `401` | Missing or invalid session |
+| `404` | Not found, or another user's trip |
+
+`PUT /vehicles/reservations/:id` by an admin works until checkout and returns `vehicleReleased` (vehicle name or `null`). When new times clash with another booking of the trip's vehicle, the vehicle is released and `status` becomes `requested`.
+
 ### `PUT /vehicles/reservations/:id/assignment`
 
 Header: `Authorization: Bearer <token>`. Admin only.

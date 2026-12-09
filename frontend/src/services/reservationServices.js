@@ -13,6 +13,10 @@ const reservationServices = {
     return apiClient.put(`vehicles/reservations/${id}`, body);
   },
 
+  cancel(id) {
+    return apiClient.post(`vehicles/reservations/${id}/cancel`);
+  },
+
   assign(id, body) {
     return apiClient.put(`vehicles/reservations/${id}/assignment`, body);
   },

@@ -1,3 +1,4 @@
+<!-- TODO: split by concern -->
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import Utils from "../config/utils.js";
@@ -5,6 +6,8 @@ import { canReturnVehicle, isRequestor as roleIsRequestor } from "../config/role
 import checkoutServices from "../services/checkoutServices.js";
 import reservationServices from "../services/reservationServices.js";
 import vehicleServices from "../services/vehicleServices.js";
+import { canCancelTrip, canEditTrip } from "../config/reservationRules.js";
+import CancelReservationDialog from "../components/CancelReservationDialog.vue";
 
 const loading = ref(true);
 const loadError = ref("");
@@ -24,6 +27,9 @@ const checkoutById = ref({});
 const returningId = ref(null);
 const returnNotice = ref({});
 const returnError = ref({});
+const pageNotice = ref("");
+const cancelOpen = ref(false);
+const cancelTarget = ref(null);
 const user = computed(() => Utils.getStore("user"));
 const canMarkReturned = computed(() => canReturnVehicle(user.value));
 
@@ -60,6 +66,7 @@ const statusLabel = {
   reserved: "Reserved",
   "Checked Out": "Checked out",
   Returned: "Returned",
+  Cancelled: "Cancelled",
 };
 
 function statusColor(status) {
@@ -73,6 +80,10 @@ function statusColor(status) {
 
   if (status === "awaiting_vehicle") {
     return "warning";
+  }
+
+  if (status === "Cancelled") {
+    return "error";
   }
 
   return "secondary";
@@ -360,9 +371,10 @@ async function submit() {
   try {
     if (editingId.value) {
       const response = await reservationServices.update(editingId.value, payload());
-      reservations.value = reservations.value.map((row) =>
-        row.id === response.data.id ? response.data : row,
-      );
+      replaceRow(response.data);
+      pageNotice.value = response.data.vehicleReleased
+        ? `${response.data.vehicleReleased} is already booked at the new time, so it was released. The trip is back to Requested.`
+        : "";
     } else {
       const response = await reservationServices.create(payload());
       reservations.value = [...reservations.value, response.data];
@@ -374,6 +386,20 @@ async function submit() {
   } finally {
     saving.value = false;
   }
+}
+
+function replaceRow(updated) {
+  reservations.value = reservations.value.map((row) => (row.id === updated.id ? { ...row, ...updated } : row));
+}
+
+function openCancel(row) {
+  cancelTarget.value = row;
+  cancelOpen.value = true;
+}
+
+function onCancelled(updated) {
+  replaceRow(updated);
+  pageNotice.value = `Reservation ${updated.id} was cancelled.`;
 }
 
 function selectedVehicleName() {
@@ -463,6 +489,9 @@ onMounted(async () => {
       </v-btn>
     </div>
 
+    <v-alert v-if="pageNotice" type="info" variant="tonal" closable class="mb-4" @click:close="pageNotice = ''">
+      {{ pageNotice }}
+    </v-alert>
     <v-progress-linear v-if="loading" indeterminate color="primary" class="mb-4" />
     <v-alert v-else-if="loadError" type="error" variant="tonal">{{ loadError }}</v-alert>
     <v-alert v-else-if="reservations.length === 0" type="info" variant="tonal">
@@ -508,7 +537,9 @@ onMounted(async () => {
               </v-col>
               <v-col cols="12" sm="6" md="3">
                 <div class="text-caption text-medium-emphasis">People</div>
-                <div class="text-body-1">{{ row.passengerCount }} people</div>
+                <div class="text-body-1">
+                  {{ row.passengerCount }} {{ Number(row.passengerCount) === 1 ? "person" : "people" }}
+                </div>
               </v-col>
               <v-col cols="12" sm="6" md="3">
                 <div class="text-caption text-medium-emphasis">Start</div>
@@ -595,13 +626,23 @@ onMounted(async () => {
 
           <div class="d-flex flex-wrap align-center ga-2 mt-4">
             <v-btn
-              v-if="isRequestor && row.status === 'requested'"
+              v-if="canEditTrip(viewer, row)"
               icon="mdi-pencil"
               size="small"
               variant="text"
               aria-label="Edit request"
               @click.stop="openEdit(row)"
             />
+            <v-btn
+              v-if="canCancelTrip(viewer, row)"
+              color="error"
+              variant="text"
+              prepend-icon="mdi-cancel"
+              aria-label="Cancel reservation"
+              @click.stop="openCancel(row)"
+            >
+              Cancel
+            </v-btn>
             <v-btn
               v-if="canReassign(row)"
               color="primary"
@@ -696,5 +737,6 @@ onMounted(async () => {
         </v-card-actions>
       </v-card>
     </v-dialog>
+    <CancelReservationDialog v-model="cancelOpen" :trip="cancelTarget" @cancelled="onCancelled" />
   </v-container>
 </template>
